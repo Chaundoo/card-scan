@@ -639,13 +639,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -879,6 +879,17 @@ async function handleCard(canvas,isCropped){
       const got=[okName&&r.name,okNum&&(r.num+(r.total?' / '+r.total:''))].filter(Boolean).join(' · ');
       if(!okNum){$('#f-num').value='';$('#f-total').value=''}if(!okName)$('#f-name').value='';
       let rescued=false;
+      // name read but not the number: the same artwork is often printed in several sets (Base Set, Base Set 2, Legendary
+      // Collection, Evolutions…). The picture can't tell those apart, so list every printing with that name that looks the same.
+      if(okName&&!okNum&&r.name){
+        try{const t=await search(lang,r.name,'','');const top=v.find(c=>c.chips.includes('name ✓'));const ref=top?top.sim:null;
+          const twins=t.map(c=>({...c,sim:picSim(c.lang||lang,c.id)})).filter(c=>ref==null||c.sim==null||c.sim>=ref-.1)
+            .map(c=>({...c,score:(c.sim??0)+.05,chips:['name ✓','same art?']}));
+          const merged=[...v.filter(c=>c.chips.includes('name ✓')),...twins.filter(c=>!v.some(x=>x.id===c.id))].sort((a,b)=>(b.sim??-9)-(a.sim??-9));
+          if(merged.length>1){renderMatches(merged.slice(0,12).concat(v.filter(c=>!merged.some(x=>x.id===c.id))).slice(0,20),'Best picture matches');rescued=true;
+            const sets=[...new Set(merged.slice(0,5).map(c=>c.setName).filter(Boolean))];
+            msg('#scan-msg','Read "'+r.name+'" but not the number. '+(sets.length>1?'This picture is printed in several sets ('+sets.slice(0,4).join(', ')+'). ':'')+'Check the number at the bottom of your card and tap the one that matches, or tap the number on the picture above to zoom in.','info')}}catch{}
+      }
       // the card's text says something none of the picture matches agree with: search by text, sort those by look
       if(!okNum&&!okName&&(r.name||r.num)){
         try{const t=await search(lang,r.name||'',r.num||'',r.total&&/^\d+$/.test(r.total)?r.total:(lang==='ja'?r.total||'':''));
@@ -1181,7 +1192,10 @@ async function openCard(m){
 }
 // which TCGplayer price key ("normal", "reverse-holofoil", "1st-edition-holofoil", "unlimited-holofoil"…) is this printing
 function tcgKeyFor(keys,type,first){const ed=k=>/1st/i.test(k)===!!first;
-  const f=type==='reverse'?keys.filter(k=>/reverse/i.test(k)):type==='holo'?keys.filter(k=>/holo/i.test(k)&&!/reverse/i.test(k)):keys.filter(k=>!/holo/i.test(k));
+  let f=type==='reverse'?keys.filter(k=>/reverse/i.test(k)):type==='holo'?keys.filter(k=>/holo/i.test(k)&&!/reverse/i.test(k)):keys.filter(k=>!/holo/i.test(k));
+  // the catalog and TCGplayer sometimes disagree on normal vs holo (Zekrom 50/99 is "normal" in the catalog, "Holofoil" on TCGplayer):
+  // what matters is reverse vs not, so fall back to the non-reverse printing
+  if(!f.length&&type!=='reverse')f=keys.filter(k=>!/reverse/i.test(k));
   return f.find(ed)||(f.length===1?f[0]:f.find(k=>!/1st/i.test(k)))||''}
 function buildPrints(c){
   const out=[];const vd=c.variants_detailed||[];
@@ -1410,15 +1424,23 @@ function printOK(text){const t=String(text||'').toLowerCase();const rt=rowType(t
   const pf=(p.stamps||[]).some(x=>/1st/i.test(x));if(/1st|unlimited/.test(t)&&/1st/.test(t)!==pf)return false;return true}
 // TCGplayer sales: drop graded copies sold through the raw listing ("PSA 6" in the note) and prices far off the rest
 const TCG_GRADED=/\b(psa|bgs|cgc|sgc|beckett|graded|slab)\b/i;
+// copies in another language sold through the English listing ("*Chinese* Near Mint…"): a different card, so left out like graded ones
+const TCG_LANG=/\b(chinese|japanese|korean|thai|indonesian|german|french|italian|spanish|portuguese)\b/i;
 function trimOutliers(rows){const by={};rows.forEach(r=>(by[r.cc]=by[r.cc]||[]).push(r));const out=[];
   for(const k of Object.keys(by)){const g=by[k];const md=g.length>=3?median(g.map(r=>r.price)):null;
     for(const r of g){if(md&&(r.price<md*.35||r.price>md*3)){r.out='price far off the other '+k+' sales';continue}out.push(r)}}
   return rows.filter(r=>out.includes(r))}
-function tcgRows(d){const all=(d.sales||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0&&!TCG_GRADED.test(r.note||''));const f=all.filter(r=>printOK(r.cond+' '+(r.note||'')));
+function tcgRows(d){const all=(d.sales||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0&&!TCG_GRADED.test(r.note||'')&&!TCG_LANG.test(r.note||''));const f=all.filter(r=>printOK(r.cond+' '+(r.note||'')));
   d._printAll=!f.length&&all.length>0;const rows=d._printAll?all:f;trimOutliers(rows.map(r=>r));return rows}
 function tcgLists(d){const all=(d.listings||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0);const f=all.filter(r=>printOK(r.cond));return f.length||!all.length?f:all}
 function tcgTable(d){
-  const rows=tcgRows(d),lst=tcgLists(d),graded=(d.sales||[]).filter(r=>TCG_GRADED.test(r.note||'')).length,other=(d.sales||[]).length-rows.length-graded;let h='';
+  const rows=tcgRows(d),lst=tcgLists(d),graded=(d.sales||[]).filter(r=>TCG_GRADED.test(r.note||'')).length,foreign=(d.sales||[]).filter(r=>!TCG_GRADED.test(r.note||'')&&TCG_LANG.test(r.note||'')).length,other=(d.sales||[]).length-rows.length-graded-foreign;let h='';
+  // the card catalog sometimes links a printing to the wrong TCGplayer page (a jumbo card, a box topper, a deck-exclusive
+  // version from another set). Say so when the page that was read doesn't look like this card.
+  { const t=String(d.title||''),pn=String(d.number||'').split('/')[0],mine=card&&!jpTwin&&!card.custom?card.localId:'';
+    const setW=String((card&&card.set&&card.set.name)||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!/^(pokemon|series|collection|black|star|promos?)$/.test(w));
+    const why=/jumbo|oversize|box topper/i.test(t)?'a jumbo / box-topper card':mine&&pn&&normNum(pn)!==normNum(mine)?'card number '+d.number+', yours is '+mine:mine&&!pn&&t&&setW.length&&!setW.some(w=>t.toLowerCase().includes(w))?'a different set':'';
+    if(why)h+=`<p class="msg bad" style="margin:0 0 8px">This TCGplayer page is “${esc(t)}” (${esc(why)}), which doesn't look like your card. Its sales are probably for a different card. Try another Printing above, or open TCGplayer search and pick the right one.</p>`; }
   if(d._printAll)h+=`<p class="msg info" style="margin:0 0 8px">TCGplayer lists these sales as a different printing (${esc([...new Set(rows.map(r=>rowType(r.cond)).filter(Boolean))].join(', ')||'other')}) than the one picked above, so all of them are shown. Switch Printing if one fits better.</p>`;
   const C=['NM','LP','MP','HP','DMG'];
   h+=`<table class="t ctable"><tr><th>Condition</th><th class="r">Sales</th><th class="r">Median sold</th><th class="r">Last sold</th><th class="r">Cheapest seen</th></tr>${C.map(c=>{
@@ -1426,7 +1448,7 @@ function tcgTable(d){
     const fr=d.byCond&&d.byCond[c];
     return `<tr data-cc="${c}" class="${c===cond?'sel':''}"><td class="c"><b>${c}</b>${fr?`<div class="sub">read ${esc(timeAgo(fr))}</div>`:''}</td><td class="r">${rs.length||'—'}</td><td class="r"><b>${md!=null?money(md):'—'}</b></td><td class="r">${rs.length?money(rs[0].price)+`<div class="sub">${esc(rs[0].date)}</div>`:'—'}</td><td class="r">${lo!=null?money(lo):'—'}</td></tr>`}).join('')}</table>
     <p class="note">Each read adds to this table: a full read fills all five conditions, and reading a TCGplayer page you filtered to one condition updates just that one. Duplicate sales are only counted once. <button class="lnk" id="tcg-clear">Start fresh</button></p>
-    <p class="note">Tap a condition to use it in the math. ${esc((prints[pIdx]||{}).label||'')} only${other>0?` (${other} sale${other===1?'':'s'} of other printings left out)`:''}${graded?`; ${graded} graded cop${graded===1?'y':'ies'} sold as raw left out`:''}. TCGplayer only shows its 10 cheapest listings, so “Cheapest seen” mostly fills in for played copies.</p>`;
+    <p class="note">Tap a condition to highlight its sales. ${esc((prints[pIdx]||{}).label||'')} only${other>0?` (${other} sale${other===1?'':'s'} of other printings left out)`:''}${graded?`; ${graded} graded cop${graded===1?'y':'ies'} sold as raw left out`:''}${foreign?`; ${foreign} cop${foreign===1?'y':'ies'} in another language left out`:''}. TCGplayer only shows its 10 cheapest listings, so “Cheapest seen” mostly fills in for played copies.</p>`;
   if(rows.length)h+=`<details style="margin-top:8px"><summary>All ${rows.length} sales</summary><table class="t" style="margin-top:6px"><tr><th>Date</th><th>Cond</th><th class="r">Qty</th><th class="r">Price</th><th></th></tr>${rows.map(r=>`<tr class="${r.cc&&r.cc!==cond?'dim':''}"><td>${esc(r.date)}</td><td>${esc(r.cond)}${r.note?`<div class="sub">${esc(r.note)}</div>`:''}${r.out?`<div class="why">⚡ far from the other ${esc(r.cc)} sales — worth showing a vendor</div>`:''}</td><td class="r">${esc(r.qty||1)}</td><td class="r"><b>${money(r.price)}</b></td><td>${pinBtn('tcg',{title:'TCGplayer '+r.cond+(r.note?' – '+r.note:''),price:r.price,date:r.date,cond:r.cond,url:(live.tcg&&live.tcg.url)||''})}</td></tr>`).join('')}</table></details>`;
   else h+='<p class="note">No sales for this printing came through. Tap Read again once the TCGplayer page has fully loaded, or check the printing above.</p>';
   if(lst.length)h+=`<details style="margin-top:8px"><summary>${lst.length} listings on the page</summary><table class="t" style="margin-top:6px"><tr><th>Cond</th><th>Seller</th><th class="r">Price + ship</th></tr>${lst.slice().sort((a,b)=>(a.price+(a.ship||0))-(b.price+(b.ship||0))).map(r=>`<tr class="${r.cc&&r.cc!==cond?'dim':''}"><td>${esc(r.cond)}</td><td class="sub">${esc(r.seller||'')}</td><td class="r"><b>${money(r.price+(r.ship||0))}</b></td></tr>`).join('')}</table></details>`;
@@ -1968,7 +1990,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.1'?' <b>An update (v1.6.1) is available: reads only the printing you picked, and the site runs smoother.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.1&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.1 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.2'?' <b>An update (v1.6.2) is available: reads only the printing you picked, and the site runs smoother.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.2&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.2 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
