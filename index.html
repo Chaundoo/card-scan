@@ -1113,13 +1113,22 @@ const psaG=()=>grade==='raw'?'':String(grade);
 const liveStore=new Map();
 // comps you read are kept on this phone for 24 hours, then dropped
 const LIVE_TTL=24*3600e3;
-function liveAll(){const a=ls.get('live',{}),now=Date.now();let changed=false;
-  for(const k of Object.keys(a)){for(const s of Object.keys(a[k]))if(!a[k][s]||now-a[k][s].at>LIVE_TTL){delete a[k][s];changed=true}if(!Object.keys(a[k]).length){delete a[k];changed=true}}
-  if(changed)ls.set('live',a);return a}
+// Speed: the saved comps (up to 60 cards) used to be re-read from phone storage and re-written in full on every look-up,
+// which got slower with every card opened. Now they're read once, kept in memory, and written back a moment later in the background.
+let LIVE_MEM=null,liveSweep=0,liveTimer=0;
+function liveAll(){if(!LIVE_MEM)LIVE_MEM=ls.get('live',{});const a=LIVE_MEM,now=Date.now();
+  if(now-liveSweep>6e4){liveSweep=now;let changed=false;
+    for(const k of Object.keys(a)){for(const s of Object.keys(a[k]))if(!a[k][s]||now-a[k][s].at>LIVE_TTL){delete a[k][s];changed=true}if(!Object.keys(a[k]).length){delete a[k];changed=true}}
+    if(changed)liveFlushSoon()}
+  return a}
+function liveFlush(){clearTimeout(liveTimer);liveTimer=0;if(!LIVE_MEM)return;const a=LIVE_MEM;
+  try{localStorage.setItem('ccs.live',JSON.stringify(a))}catch{for(const c of Object.values(a))for(const s of Object.values(c))for(const it of (s.items||[]))delete it.img;ls.set('live',a)}}
+function liveFlushSoon(){if(!liveTimer)liveTimer=setTimeout(()=>{liveTimer=0;(window.requestIdleCallback||(f=>f()))(liveFlush,{timeout:2000})},600)}
+addEventListener('pagehide',liveFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden&&liveTimer)liveFlush()});
 function liveLoad(k){const v=liveAll()[k];return v?{...v}:null}
 function liveSave(k,v){const a=liveAll();a[k]=v;const keys=Object.keys(a);
-  if(keys.length>60){keys.sort((x,y)=>Math.max(...Object.values(a[x]).map(o=>o.at))-Math.max(...Object.values(a[y]).map(o=>o.at)));for(const old of keys.slice(0,keys.length-60))delete a[old]}
-  try{localStorage.setItem('ccs.live',JSON.stringify(a))}catch{for(const s of Object.values(v))for(const it of (s.items||[]))delete it.img;ls.set('live',a)}}
+  if(keys.length>60){const last=x=>Math.max(0,...Object.values(a[x]).map(o=>o.at||0));keys.sort((x,y)=>last(x)-last(y));for(const old of keys.slice(0,keys.length-60))delete a[old]}
+  fxVer++;liveFlushSoon()}
 function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Object.keys(a))if(k.startsWith(prefix))for(const s of Object.values(a[k])){n++;at=Math.max(at,s.at)}return n?{n,at}:null}
 const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+psaG():''):'';
 async function openCard(m){
@@ -1421,7 +1430,7 @@ const swHiLoaded=new Set();
 function swHi(img){const hi=img&&img.dataset.hi;if(!hi||img.dataset.done)return;img.dataset.done='1';
   if(swHiLoaded.has(hi)){img.src=hi;return}const t=new Image();t.decoding='async';t.onload=()=>{swHiLoaded.add(hi);img.src=hi};t.src=hi}
 function swImgTag(u,j,lo){return `<img alt="Photo ${j+1}" decoding="async" data-hi="${esc(u)}"${lo?` src="${esc(lo)}"`:''}>`}
-function swSlide(r,i){const imgs=swImgs(r);const f=filterEbay(live.ebaySold.items);const out=!f.set.has(r);const id=ovId(r);
+function swSlide(r,i){const imgs=swImgs(r);const f=SW.f||filterEbay(live.ebaySold.items);const out=!f.set.has(r);const id=ovId(r);
   return `<div class="sw-slide" data-i="${i}"><div class="sw-strip">${imgs.length?imgs.map((u,j)=>swImgTag(u,j,j===0?(swHiLoaded.has(u)?u:r.img||''):'')).join(''):'<div style="margin:auto;opacity:.6">No photo</div>'}</div>
    <div class="sw-dots">${imgs.length>1?imgs.map((_,j)=>`<i class="${j?'':'on'}"></i>`).join(''):''}</div>
    <div class="sw-msg" data-msg></div>
@@ -1433,7 +1442,7 @@ function swSlide(r,i){const imgs=swImgs(r);const f=filterEbay(live.ebaySold.item
 function swWire(el){const st=el.querySelector('.sw-strip');if(!st||st.dataset.w)return;st.dataset.w='1';
   st.addEventListener('scroll',()=>{const k=Math.round(st.scrollLeft/st.clientWidth);el.querySelectorAll('.sw-dots i').forEach((d,j)=>d.classList.toggle('on',j===k));
     for(const c of [st.children[k],st.children[k+1],st.children[k+2]])if(c&&c.tagName==='IMG'){if(!c.src)c.src=c.dataset.hi;swHi(c)}},{passive:true})}
-function swRender(at){const L=swSorted();SW.sorted=L;SW.cur=at||0;
+function swRender(at){const L=swSorted();SW.sorted=L;SW.cur=at||0;SW.f=filterEbay(live.ebaySold.items);
   $$('#sw-sort button').forEach(b=>b.classList.toggle('on',b.dataset.o===SW.order));
   const feed=$('#sw-feed');feed.innerHTML=L.map(swSlide).join('')+(L.length?'':'<p style="padding:30px;text-align:center">No counted sales.</p>');
   feed.scrollTop=SW.cur*feed.clientHeight;swCount();
@@ -1486,12 +1495,12 @@ const itemUrl=u=>/ebay\.com/.test(u)&&!/ul_noapp/.test(u)?u+(u.includes('?')?'&'
 /* ---------- pinned comps (kept until you unpin) ---------- */
 const pinCard=()=>card?(jpTwin?'jt':card.lang)+':'+card.id:'';
 const pinId=(src,r)=>src+'|'+(r.url||'')+'|'+r.title+'|'+r.price+'|'+(r.date||'');
-const pinsAll=()=>ls.get('pins',{});
+let PINS=null;const pinsAll=()=>PINS||(PINS=ls.get('pins',{}));
 function isPinned(src,r){const a=pinsAll()[pinCard()]||[];return a.some(p=>p.pid===pinId(src,r))}
 function pinBtn(src,r){const on=isPinned(src,r);return `<button class="pin ${on?'on':''}" data-pin="${esc(src)}" data-row="${esc(JSON.stringify({title:r.title,price:r.price,ship:r.ship||0,date:r.date||'',img:r.img||'',url:r.url||'',cond:r.cond||''}))}" aria-label="${on?'Unpin':'Pin'} this sale">${on?'★':'☆'}</button>`}
 function togglePin(src,r){const a=pinsAll(),k=pinCard();const list=a[k]||[];const id=pinId(src,r);const i=list.findIndex(p=>p.pid===id);
   if(i>=0)list.splice(i,1);else list.unshift({pid:id,src,...r,pinnedAt:Date.now(),printing:((prints[pIdx]||{}).label||'')+(psaG()?' · PSA '+psaG():'')});
-  if(list.length)a[k]=list;else delete a[k];ls.set('pins',a);renderPins();renderSources()}
+  if(list.length)a[k]=list;else delete a[k];PINS=a;ls.set('pins',a);renderPins();renderSources()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if(!b)return;e.preventDefault();togglePin(b.dataset.pin,JSON.parse(b.dataset.row))});
 const SRCNAME={ebaySold:'eBay sold',ebayList:'eBay listing',tcg:'TCGplayer sale'};
 function renderPins(){const el=$('#pins-panel');const list=(pinsAll()[pinCard()]||[]);el.hidden=!list.length;if(!list.length){el.innerHTML='';return}
@@ -1595,8 +1604,7 @@ function relevance(r,ctx){
     if(hit)score+=3}
   if(ctx.lang==='ja'&&!saysJp&&score<4)return NO("doesn't say Japanese"); // Japanese card: title must say Japanese unless the number matches exactly
   // other Pokémon named in the title: only allowed when the card number confirms it
-  const others=ctx.species.filter(sp=>!ctx.nameTokens.has(sp)&&new RegExp('(^|[^a-z])'+sp+'(?![a-z])').test(t));
-  if(others.length&&score<4)return NO('names another Pokémon');
+  if(score<4&&ctx.otherRe&&ctx.otherRe.test(t))return NO('names another Pokémon');
   const setHits=ctx.setWords.filter(w=>t.includes(w)).length;score+=setHits*.5;
   if(ctx.num&&!nums.length&&ctx.setWords.length&&!setHits)return NO('no number or set in title'); // no number and no set named: can't tell it's your card
   return score;
@@ -1609,9 +1617,21 @@ function psaGrades(tl){const out=[];
 let SPECIES_LC=null;
 const ovId=r=>(r.title||'')+'|'+r.price+'|'+(r.date||'');
 function setOv(id,v){const a=ls.get('ebayov',{}),k=key();const o=a[k]||{};if(v)o[id]=v;else delete o[id];if(Object.keys(o).length)a[k]=o;else delete a[k];
-  const ks=Object.keys(a);if(ks.length>80)delete a[ks[0]];ls.set('ebayov',a);renderSources();renderMath()}
+  const ks=Object.keys(a);if(ks.length>80)delete a[ks[0]];ls.set('ebayov',a);fxVer++;renderSources();renderMath()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ov]');if(!b)return;e.preventDefault();setOv(b.dataset.ov,b.dataset.v||null)});
+// Speed: filterEbay ran many times per screen (and once per slide in the slideshow), re-scoring every listing each time.
+// The result is now remembered per list and only redone when the card, its number, your Count it choices or photo checks change.
+var fxVer=0;const fxMemo=new WeakMap();
+const OTHER_RE=new Map();
+function otherSpeciesRe(nameTokens){const sp=SPECIES_LC.filter(x=>!nameTokens.has(x));const k=sp.length+'|'+[...nameTokens].join(',');
+  if(!OTHER_RE.has(k)){if(OTHER_RE.size>40)OTHER_RE.clear();OTHER_RE.set(k,sp.length?new RegExp('(^|[^a-z])(?:'+sp.join('|')+')(?![a-z])'):null)}return OTHER_RE.get(k)}
 function filterEbay(items){
+  if(!card)return {list:items,set:new Set(items),ranked:items};
+  const yw=yearWindow();
+  const sig=[key(),fxVer,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
+  const m=fxMemo.get(items);if(m&&m.sig===sig)return m.res;
+  const res=filterEbayRun(items);fxMemo.set(items,{sig,res});return res}
+function filterEbayRun(items){
   if(!card)return {list:items,set:new Set(items),ranked:items};
   const name=(card.custom?card.name:(enName||card.name)).toLowerCase().replace(/[-–]/g,' ');
   const words=name.replace(/\b(with|the|of|japanese|promo)\b/g,' ').split(/[^a-z0-9'.δ]+/).filter(w=>w.length>=3);
@@ -1623,7 +1643,7 @@ function filterEbay(items){
     num:wantNumber(),species:SPECIES_LC,setWords:setName.split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!/^(pokemon|japanese|black|star|promos?|series|collection)$/.test(w)),
     exEra:/^ex\d/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
-    yr:yearWindow(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
+    yr:yearWindow(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
   const rel=r=>{WHY='';const s=relevance(r,ctx);return {r,s,why:WHY}};
   let scored=items.map(rel);
   // number typed without the set total (e.g. "008"): work out the total from the listings that are left.
@@ -1883,7 +1903,7 @@ function pushRecent(c){let r=ls.get('recent',[]).filter(x=>!(x.id===c.id&&x.lang
 function renderRecent(){const r=ls.get('recent',[]);$('#recent').innerHTML=r.length?r.map((c,i)=>{const sm=liveSummary((c.twin?'jt':c.lang)+':'+c.id+':');const left=sm?Math.max(1,Math.round((sm.at+LIVE_TTL-Date.now())/36e5)):0;
   return `<button class="ritem" data-i="${i}"><div class="art">${c.image?`<img loading="lazy" src="${esc(c.custom?c.image:imgUrl(c.image))}" alt="">`:''}</div><div style="min-width:0"><b>${esc(c.name)}</b><div class="sub">${esc(c.setName||'')} · ${esc(c.localId)}${c.official?'/'+c.official:''} · ${c.twin?'Japanese (via English twin)':c.lang==='ja'?'Japanese':'English'}</div>${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length?`<span class="pill warn" style="margin-top:4px;margin-right:4px">★ ${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length} pinned</span>`:''}${sm?`<span class="pill pos" style="margin-top:4px">Comps saved · read ${timeAgo(sm.at)} · clears in ${left}h</span>`:''}</div></button>`}).join(''):'<p class="note">Nothing yet.</p>'}
 $('#recent').addEventListener('click',e=>{const b=e.target.closest('.ritem');if(b){const c=ls.get('recent',[])[+b.dataset.i];openCard(c)}});
-$('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);ls.set('live',{});liveStore.clear();renderRecent()});
+$('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={};liveFlush();liveStore.clear();renderRecent()});
 
 /* ---------- helper status ---------- */
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
