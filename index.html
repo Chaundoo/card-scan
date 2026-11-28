@@ -639,13 +639,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.1">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -833,7 +833,8 @@ $('#zrange').addEventListener('input',e=>setZoom(+e.target.value));
   m.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);z0=zoom}},{passive:true});
   m.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();setZoom(z0*dist(e.touches)/d0)}},{passive:false});
   m.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0},{passive:true});})();
-async function openCamera(){
+function warmPM(){if(!PM.sess&&!PM.busy)pmIsCached().then(ok=>{if(ok)loadPM(S.lang).then(()=>{$('#ocr-prog').hidden=true}).catch(()=>{$('#ocr-prog').hidden=true})}).catch(()=>{})}
+async function openCamera(){warmPM();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#cam').click();return}
   onTele=false;try{await startStream(null)}catch(e){$('#cam').click();return}
   $('#cam-modal').hidden=false;document.body.style.overflow='hidden';
@@ -852,7 +853,7 @@ function grabGuide(){
 }
 $('#snap-btn').addEventListener('click',openCamera);
 $('#cam-cancel').addEventListener('click',closeCamera);
-$('#cam-file').addEventListener('click',()=>{closeCamera();$('#cam').click()});
+$('#cam-file').addEventListener('click',()=>{warmPM();closeCamera();$('#cam').click()});
 $('#cam-shot').addEventListener('click',()=>{const c=grabGuide();closeCamera();handleCard(c,true)});
 $('#cam').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
@@ -1490,7 +1491,7 @@ function swRender(at){const L=swSorted();SW.sorted=L;SW.cur=at||0;SW.f=filterEba
   feed.querySelectorAll('.sw-slide').forEach(el=>{SW.obs.observe(el);swWire(el)});
   swAhead()}
 // the sale on screen and the next 3: pictures preloaded; listing photos asked for the next 2
-function swAhead(){for(let k=0;k<=3;k++)swPrep(SW.cur+k,k>2);swPrep(SW.cur-1,true)}
+function swAhead(){for(let k=0;k<=2;k++)swPrep(SW.cur+k,k>1);swPrep(SW.cur-1,true)}
 function swCount(){$('#sw-cnt').textContent=SW.sorted&&SW.sorted.length?(SW.cur+1)+' / '+SW.sorted.length:''}
 function swPrep(i,imgOnly){const L=SW.sorted||[];const r=L[i];const el=$('#sw-feed').querySelector(`.sw-slide[data-i="${i}"]`);if(!r||!el)return;
   const ims=el.querySelectorAll('.sw-strip img');ims.forEach((im,j)=>{if(j===0){if(!im.src)im.src=r.img||im.dataset.hi;swHi(im)}else if(j===1){swHi(im)}});
@@ -1706,7 +1707,7 @@ function filterEbayRun(items){
   // once some listings show your exact number, drop the ones that name no number and no set (can't tell which card they are)
   if(ctx.num&&scored.some(x=>x.s>=4))scored=scored.map(x=>x.s>=0&&x.s<1.5&&!titleNums(x.r.title).length&&!(x.r.look>=.6)?{...x,s:-1,why:'no number in title'}:x);
   const why=new Map();for(const x of scored)if(x.s<0)why.set(x.r,x.why||'not your card');
-  let ok=scored.filter(x=>x.s>=0).sort((a,b)=>(b.r.look??0)-(a.r.look??0)||b.s-a.s).map(x=>x.r);
+  const lk=x=>x.r.look??(x.s>=4?.75:0);let ok=scored.filter(x=>x.s>=0).sort((a,b)=>lk(b)-lk(a)||b.s-a.s).map(x=>x.r);
   // photo check: only clearly different pictures are left out (hand photos with glare or a toploader still pass)
   const looks=ok.map(r=>r.look).filter(v=>v!=null);
   if(looks.length){const best=Math.max(...looks);const cut=Math.max(.36,Math.min(.48,best-.3));
@@ -1727,7 +1728,7 @@ function filterEbayRun(items){
 }
 
 /* ---------- photo check of eBay listings against your snap ---------- */
-const lookCache=new Map();let lookBusy=false,snapFor=null,scanMatches=false;
+const lookCache=new Map(),lookCand=new WeakMap();let lookBusy=false,snapFor=null,scanMatches=false;
 function bigImg(u){return String(u||'').replace(/\/thumbs\//,'/').replace(/s-l\d+(\.\w+)$/,'s-l400$1')}
 function loadImg(u){return new Promise((res,rej)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>res(i);i.onerror=rej;i.src=u})}
 // what a listing photo is compared to: your snap (when you opened the card from a scan), the catalog picture of the card, and cards you added
@@ -1755,11 +1756,11 @@ function cardBox(im){const W=96,H=Math.max(24,Math.round(96*im.height/im.width))
   return [c0/W,r0/H,bw,bh]}
 // how much a listing photo looks like your card (0–1)
 async function lookScore(im,refs,arefs){let best=-9;const dot=(q,a)=>{let dd=0;for(let j=0;j<128;j++)dd+=q[j]*a[j];return dd};
-  const crops=[[0,0,1,1],[.1,.07,.8,.86]];const box=cardBox(im);if(box)crops.push(box);let qBox=null;
+  const box=cardBox(im);const crops=box?[[.1,.07,.8,.86],box]:[[0,0,1,1],[.1,.07,.8,.86]];let qBox=null;
   for(const cr of crops){const q=await embed(im,cr);if(cr===box)qBox=q;for(const a of refs)best=Math.max(best,dot(q,a))}
   // artwork window of the found card: foil pattern, glare and borders matter less there (reverse holos, toploaders)
   if(box&&arefs.length){const A=PM.art||[.08,.10,.84,.42];let f=-9,a=-9;const q=qBox||await embed(im,box);for(const r of refs)f=Math.max(f,dot(q,r));
-    for(const w of [A,[.08,.14,.84,.40]]){const qa=await embed(im,[box[0]+box[2]*w[0],box[1]+box[3]*w[1],box[2]*w[2],box[3]*w[3]],true);for(const r of arefs)a=Math.max(a,dot(qa,r))}
+    for(const w of [A]){const qa=await embed(im,[box[0]+box[2]*w[0],box[1]+box[3]*w[1],box[2]*w[2],box[3]*w[3]],true);for(const r of arefs)a=Math.max(a,dot(qa,r))}
     best=Math.max(best,(f+a)/2,a-.05)}
   return best}
 async function checkLooks(srcKey){
@@ -1768,7 +1769,11 @@ async function checkLooks(srcKey){
   if(!PM.sess||(!card.custom&&!PM.idx[card.lang])){if(!(await pmIsCached()))return;try{await loadPM(card.custom?(S.lang||'en'):card.lang)}catch{return}if(key()!==k)return}
   const refs=lookRefs();if(!refs.length)return;const arefs=lookArtRefs();const rk=k+'|'+(snapFor===card.id?'s':'c')+'2|';
   // only the listings that passed the text rules, best first, capped so phones stay quick
-  const cand=filterEbay(d.items.map(r=>({...r,look:undefined}))).list.slice(0,jpTwin&&!wantNumber()?36:20).filter(r=>r.img);
+  // Speed: listings whose title already shows your card's exact number don't need a photo check; only the unsure ones get one
+  // (all of them for a Japanese twin with no number), capped so phones stay quick. The text-only filter is reused between renders.
+  const want=wantNumber(),loose=jpTwin&&!want;const ck=k+'|'+fxVer+'|'+(($('#c-num')||{}).value||'');let lc=lookCand.get(d.items);
+  if(!lc||lc.ck!==ck){lc={ck,list:filterEbay(d.items.map(r=>({...r,look:undefined}))).list};lookCand.set(d.items,lc)}
+  const cand=lc.list.filter(r=>r.img&&(loose||!want||!titleNums(r.title).some(x=>x.n===want.n))).slice(0,loose?36:12);
   const todo=cand.filter(r=>!lookCache.has(rk+r.img));
   if(todo.length){lookBusy=true;let n=0;
     try{for(const r of todo){if(key()!==k)break;n++;if(el)el.textContent='Checking listing photos against your card… '+n+'/'+todo.length;
@@ -1963,14 +1968,15 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.0'?' <b>An update (v1.6.0) is available: TCGplayer reads only the printing you picked.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.0&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.0 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.1'?' <b>An update (v1.6.1) is available: reads only the printing you picked, and the site runs smoother.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.1&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.1 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
 (async()=>{const info=await pmInfo();
   if(!info){pmStatus('Picture matching is still being set up. Text reading works in the meantime.');return}
-  if(await pmIsCached())setTimeout(()=>loadPM(S.lang).then(()=>{$('#ocr-prog').hidden=true}).catch(()=>{$('#ocr-prog').hidden=true}),1200);
-  else $('#pm-ready').hidden=false;
+  // Speed: the 24 MB picture model used to load on every page open, even with no scan. Now it warms up when you start a scan
+  // (camera or photo), and eBay photo checks load it themselves when needed.
+  if(!(await pmIsCached()))$('#pm-ready').hidden=false;
 })();
 $('#pm-ready').addEventListener('click',async()=>{const b=$('#pm-ready');b.disabled=true;
   try{await loadPM(S.lang);$('#ocr-prog').hidden=true;b.hidden=true;pmStatus('Picture matcher is ready and saved on this device.','good')}
