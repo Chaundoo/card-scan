@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.5.2
+// @version      1.6.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -22,7 +22,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.5.2';
+  const VER = '1.6.0';
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -50,7 +50,7 @@
       if (e.origin !== location.origin) return;
       const d = e.data || {};
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', first: !!d.first, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         deliver(d.key);
@@ -201,6 +201,30 @@
   const condOf = v => (CONDS.find(c => c[1].toLowerCase() === String(v || '').toLowerCase()) || [null])[0];
   const pidHere = () => (location.pathname.match(/\/product\/(\d+)/) || [])[1] || '';
   function condUrl(name) { const u = new URL(location.href); if (name) u.searchParams.set('Condition', name); else u.searchParams.delete('Condition'); return u.toString(); }
+  // The printing you picked in Card Scan (Normal / Holofoil / Reverse Holofoil / 1st Edition…). TCGplayer's sales history and
+  // listings follow the page's Printing filter, so set it before reading; it then stays on while each condition is visited.
+  // Names are checked against the printings this product actually lists (the Printing filter), so a name that differs still works.
+  function printingOptions() {
+    const re = /^(normal|holofoil|reverse holofoil|1st edition|1st edition holofoil|1st edition normal|unlimited|unlimited holofoil|unlimited normal)$/i;
+    return [...new Set([...document.querySelectorAll('.product-details__listings-filters input[type=checkbox], .product-details__listings-filters input[type=radio]')]
+      .map(i => txt(i.closest('label') || i.parentElement).replace(/\s*\d+$/, '').trim()).filter(t => re.test(t)))];
+  }
+  function bestPrinting(opts, p) {
+    const lo = o => o.toLowerCase(); const ed = o => /1st/.test(lo(o)) === !!p.first;
+    const f = p.ptype === 'reverse' ? opts.filter(o => /reverse/.test(lo(o))) : p.ptype === 'holo' ? opts.filter(o => /holo/.test(lo(o)) && !/reverse/.test(lo(o))) : opts.filter(o => !/holo/.test(lo(o)));
+    return f.find(ed) || (f.length === 1 ? f[0] : f.find(o => !/1st/.test(lo(o)))) || '';
+  }
+  async function ensurePrinting(pid) {
+    const p = await get('pending_tcg', null);
+    if (!p || !p.ptype || Date.now() - p.at > PENDING_MAX || p.pfor === pid) return false;
+    p.pfor = pid; await set('pending_tcg', p); // only once per card, so you can still change it by hand on TCGplayer
+    await waitFor('.product-details__listings-filters input', 6000);
+    const u = new URL(location.href); const cur = u.searchParams.get('Printing') || '';
+    const want = bestPrinting(printingOptions(), p) || cur || p.printing;
+    if (!want || want.toLowerCase() === cur.toLowerCase()) return false;
+    u.searchParams.set('Printing', want); u.searchParams.delete('Condition');
+    status('Switching to ' + want + ' (the printing picked in Card Scan)…'); location.replace(u.toString()); return true;
+  }
   async function readTcg() {
     const pid = pidHere(); const here = new URL(location.href).searchParams.get('Condition');
     let sw = await get('sweep', null);
@@ -213,7 +237,7 @@
       if (sw.i < CONDS.length) { await set('sweep', sw); location.replace(condUrl(CONDS[sw.i][1])); return; }
       await set('sweep', null);
       const ok = await save({ ...sw.base, sales: sw.sales, listings: sw.listings, conds: sw.done });
-      if (ok) status('Read all 5 conditions (' + sw.sales.length + ' sales) ✓ Sent to Card Scan');
+      if (ok) { const pr = new URL(location.href).searchParams.get('Printing'); status('Read all 5 conditions' + (pr ? ' of ' + pr : '') + ' (' + sw.sales.length + ' sales) ✓ Sent to Card Scan'); }
       return;
     }
     // you filtered the page to one condition yourself: send just that condition (Card Scan keeps the others)
@@ -224,13 +248,15 @@
       await save({ ...out, conds: [condOf(here)] });
       return;
     }
-    // the normal page: read it, then visit each condition
-    status('Reading TCGplayer…');
+    // the normal page: make sure it shows the printing you picked, read it, then visit each condition
+    if (await ensurePrinting(pid)) return;
+    const pr = new URL(location.href).searchParams.get('Printing');
+    status('Reading TCGplayer' + (pr ? ' (' + pr + ')' : '') + '…');
     const base = await readTcgPage();
     if (!base.sales.length && !base.listings.length && base.market == null) { status('Couldn\'t find prices yet. Wait for the page to load, then tap Read this page.'); return; }
     const { sales, listings, ...info } = base;
     await set('sweep', { pid, i: 0, at: Date.now(), base: info, sales: [], listings: [], done: [] });
-    status('Now reading each condition (NM, LP, MP, HP, DMG)…');
+    status('Now reading each condition (NM, LP, MP, HP, DMG)' + (pr ? ' of ' + pr : '') + '…');
     location.replace(condUrl(CONDS[0][1]));
   }
 
