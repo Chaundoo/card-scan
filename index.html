@@ -584,6 +584,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
             <h2 id="c-name"></h2>
             <div class="sub" id="c-set"></div>
             <label class="field" style="margin-top:10px"><span>Printing</span><select id="c-print"></select></label>
+            <label class="field" style="margin-top:8px" id="c-plang-f"><span>Card language</span><select id="c-plang"></select></label>
           </div>
         </div>
         <div id="c-quick"></div>
@@ -808,6 +809,7 @@ async function readCardImage(src,isCropped){
     if(!r.name){step=4;nameText+='\n'+await ocr(w,prep(src,0,0,1,isCropped?.13:.2,1600,true),'sparse');r.name=findSpecies(nameText)}}
   if(!r.num){st.textContent='Reading whole card…';step=5;const t=await ocr(w,prep(src,0,0,1,1,1400,false),'sparse');numText+='\n'+t;const p=parseNum(t);if(p)Object.assign(r,p);if(!r.name&&S.lang!=='ja')r.name=findSpecies(t);if(S.lang==='ja'&&!r.total)r.total=parseJaSet(t)}
   r.raw=(nameText+'\n'+numText).replace(/\s+/g,' ').trim().slice(0,160);
+  if(S.lang!=='ja')r.plang=guessPrintLang(nameText+'\n'+numText);
   bar.style.width='100%';st.textContent='Done';setTimeout(()=>prog.hidden=true,600);
   return r;
 }
@@ -959,7 +961,10 @@ async function loadPM(lang){
     if(!window.ort)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/onnxruntime-web@'+ORT_V+'/dist/ort.min.js';s.onload=res;s.onerror=()=>rej(new Error('Could not load the picture matcher. Check your connection.'));document.head.appendChild(s)});
     ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@'+ORT_V+'/dist/';
     ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;
-    if(!PM.sess){const b=await cachedBuf(MODEL_URL,prog('picture model ~24 MB'));$('#ocr-status').textContent='Starting picture matcher…';PM.sess=await ort.InferenceSession.create(b,{executionProviders:['wasm']})}
+    if(!PM.sess){const b=await cachedBuf(MODEL_URL,prog('picture model ~24 MB'));$('#ocr-status').textContent='Starting picture matcher…';
+      // Speed: run the picture model in a background worker, so checking eBay photos never freezes scrolling or taps
+      try{ort.env.wasm.proxy=!ls.get('pmNoWorker',false);PM.sess=await ort.InferenceSession.create(b,{executionProviders:['wasm']})}
+      catch(e){if(!ort.env.wasm.proxy)throw e;ls.set('pmNoWorker',true);location.reload();await new Promise(()=>{})}}
     if(!PM.mu){const f=new Float32Array(await cachedBuf('index/pca.bin'+v));PM.mu=f.slice(0,768);PM.W=f.slice(768)}
     if(info.art&&!PM.muA){const f=new Float32Array(await cachedBuf('index/pca_art.bin'+v));PM.muA=f.slice(0,768);PM.WA=f.slice(768);PM.art=info.art}
     if(!PM.idx[lang]){
@@ -1107,6 +1112,34 @@ $('#matches').addEventListener('click',e=>{const t=e.target.closest('.tile');if(
 
 /* ---------- card ---------- */
 let lastMV=null,card=null,prints=[],pIdx=0,cond='LP',live={},enName='',lastRead={},jpTwin=false;
+/* ---------- card language: the language the physical card is printed in ----------
+   English-catalog cards can be English, Japanese (same art, own number: handled as a "twin"),
+   or a European print (Italian, French, German, Spanish, Portuguese): same set and number as English,
+   but sold for different prices, so their comps are kept apart and eBay titles must say that language. */
+let plang='en',native={name:'',set:''};
+const EU=['it','fr','de','es','pt'];
+const PLANG={en:'English',ja:'Japanese',it:'Italian',fr:'French',de:'German',es:'Spanish',pt:'Portuguese'};
+// how sellers write each language in titles (also the eBay search's "any of these" words)
+const LANG_WORDS={it:['italian','italiano','ita'],fr:['french','francais','fr'],de:['german','deutsch','ger'],es:['spanish','espanol','esp'],pt:['portuguese','portugues','por']};
+const isEU=()=>!!card&&!card.custom&&EU.includes(plang);
+const deacc=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// words printed on non-English cards (weakness / retreat / evolves from / trainer…): read by the scanner to guess the language
+const PLANG_HINTS={it:/debolezz|ritirat|si evolve|allenatore|strumento pok|\bps\s*\d/,fr:/faiblesse|retraite|[ée]volue de|dresseur|\bpv\s*\d/,de:/schw[aä]che|r[uü]ckzug|entwickelt sich|\bkp\s*\d/,es:/debilidad|retirada|evoluciona de|entrenador/,pt:/fraqueza|recuo|evolui de|treinador/};
+function guessPrintLang(text){const t=String(text||'').toLowerCase();let best='',n=0;
+  for(const[l,re]of Object.entries(PLANG_HINTS)){const k=(t.match(new RegExp(re.source,'g'))||[]).length;if(k>n){n=k;best=l}}return best}
+const plangKey=()=>card?card.lang+':'+card.id:'';
+function initPlang(m){native={name:'',set:''};
+  if(!card||card.custom||card.lang==='ja'){plang=card&&card.lang==='ja'?'ja':'en';return}
+  const saved=ls.get('plang',{})[plangKey()];
+  plang=saved||(m&&m.twin?'ja':(snapFor===card.id&&lastRead.plang)||'en');jpTwin=plang==='ja';
+  if(EU.includes(plang))loadNative()}
+// the card's own name and set name in that language (Dracaufeu, Glurak; Destini Futuri…), so titles written that way still count
+async function loadNative(){const want=key(),l=plang,id=card.id;
+  try{const c=await getJSON(API+l+'/cards/'+encodeURIComponent(id));if(!card||card.id!==id||plang!==l)return;
+    native={name:c&&c.name||'',set:c&&c.set&&c.set.name||''};fxVer++;$('#c-q').value=ebayQuery();renderLinks();if(key()===want){renderSources();renderMath()}}catch{}}
+function setPlang(v){if(!card||card.custom||card.lang==='ja'||!PLANG[v])return;plang=v;jpTwin=v==='ja';
+  const a=ls.get('plang',{});a[plangKey()]=v;ls.set('plang',a);native={name:'',set:''};if(EU.includes(v))loadNative();renderCard()}
+
 // Raw or a PSA slab of one grade. Graded comps are kept apart from raw ones (own saved reads, own Count it choices).
 let grade=ls.get('grade','raw');if(!/^(raw|[1-9]|10)$/.test(String(grade)))grade='raw';
 const psaG=()=>grade==='raw'?'':String(grade);
@@ -1130,13 +1163,13 @@ function liveSave(k,v){const a=liveAll();a[k]=v;const keys=Object.keys(a);
   if(keys.length>60){const last=x=>Math.max(0,...Object.values(a[x]).map(o=>o.at||0));keys.sort((x,y)=>last(x)-last(y));for(const old of keys.slice(0,keys.length-60))delete a[old]}
   fxVer++;liveFlushSoon()}
 function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Object.keys(a))if(k.startsWith(prefix))for(const s of Object.values(a[k])){n++;at=Math.max(at,s.at)}return n?{n,at}:null}
-const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+psaG():''):'';
+const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
 async function openCard(m){
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
   card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#math').innerHTML='';$('#pins-panel').hidden=true;
   $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=m.image?`<img src="${esc(imgUrl(m.image,'high'))}" alt="">`:'No picture';
   if(m.custom||m.own){const own=ownAll().find(x=>x.id===m.id)||m;
-    card={id:own.id,name:own.name,localId:own.localId||'',lang:own.lang,image:own.image,custom:true,set:{name:'Added by you'}};jpTwin=false;enName=own.name;
+    card={id:own.id,name:own.name,localId:own.localId||'',lang:own.lang,image:own.image,custom:true,set:{name:'Added by you'}};jpTwin=false;enName=own.name;initPlang(m);
     prints=[{label:'As added',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';$('#c-sticker').value='';
     $('#c-art').innerHTML=`<img src="${esc(own.image)}" alt="">`;
     pushRecent({id:own.id,lang:own.lang,name:own.name,image:own.image,setName:'Added by you',localId:own.localId||'',custom:true});renderCard();return}
@@ -1148,13 +1181,13 @@ async function openCard(m){
     if(/prime/i.test(c.rarity||'')&&!/prime/i.test(enName))enName+=' Prime';
     let jaT='';if(m.lang==='ja'){jaT=await jaToEn(c.name);if(jaT)enName=jaT}
     if(m.lang==='ja'&&!jaT&&c.dexId&&c.dexId.length){try{const e=await getJSON(API+'en/cards?dexId=eq:'+c.dexId[0]+'&pagination:itemsPerPage=1');if(e[0]){const base=e[0].name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|V-UNION|δ|LV\.X|BREAK)$/,'');const suf=(c.name.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];enName=base+(suf?' '+suf:'')}}catch{}}
-    prints=buildPrints(c);pIdx=0;cond='LP';$('#c-sticker').value='';
+    prints=buildPrints(c);pIdx=0;cond='LP';$('#c-sticker').value='';initPlang(m);
     pushRecent({id:m.id,lang:m.lang,twin:!!m.twin,name:c.name,image:c.image,setName:c.set&&c.set.name,localId:c.localId,official:c.set&&c.set.cardCount&&c.set.cardCount.official});
     renderCard();
   }catch(e){
     // never keep the previous card's data: fall back to what the match list knew about this card
     card={id:m.id,name:m.name,localId:m.localId||'',lang:m.lang,image:m.image,set:{name:m.setName||'',id:m.id.slice(0,m.id.lastIndexOf('-')),cardCount:{official:m.official}}};jpTwin=!!m.twin;enName=m.name;
-    prints=[{label:'Details unavailable',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';$('#c-sticker').value='';
+    prints=[{label:'Details unavailable',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';$('#c-sticker').value='';initPlang(m);
     renderCard();$('#c-set').textContent+=' · Couldn\'t load full details (connection). Links and comps still work; reopen the card to retry.';
   }
 }
@@ -1217,6 +1250,9 @@ function ebayQuery(){
     const ja3=card.lang==='ja'&&/^\d+$/.test(card.localId);
     parts.push(lz?'('+card.localId+','+lz[1]+lz[2]+')':ja3?card.localId.padStart(3,'0')+(off?'/'+String(off).padStart(3,'0'):''):card.localId+(off&&/^\d+$/.test(card.localId)?'/'+off:''))}
   if(card.lang==='ja')parts.push('japanese');
+  if(isEU()){parts.push('('+LANG_WORDS[plang].join(',')+')');
+    // the card's own name in that language, when sellers might use it instead (single words only: eBay's "or" groups don't do phrases)
+    const nn=deacc(native.name).replace(/[^A-Za-z0-9 .'-]/g,'').trim();if(nn&&nn.toLowerCase()!==nm.toLowerCase()&&!/\s/.test(nn)&&!/\s/.test(nm))parts[0]='('+nm+','+nn+')'}
   // reverse holos are also sold as "<set> stamp" / "stamped" / "rev holo": any of those words finds them
   if(p.type==='reverse')parts.push('(reverse,rev,stamp,stamped)');
   if(p.stamps&&p.stamps.some(s=>/1st/i.test(s)))parts.push('1st edition');
@@ -1245,8 +1281,10 @@ function links(){
 function renderCard(){
   const c=card;const off=c.set&&c.set.cardCount&&c.set.cardCount.official;
   $('#c-name').textContent=c.name+(c.lang==='ja'&&enName&&enName!==c.name?' ('+enName+')':'');
-  $('#c-set').textContent=card.custom?['Added by you',card.localId,card.lang==='ja'?'Japanese':'English'].filter(Boolean).join(' · '):(jpTwin?'Japanese version of this art · English twin: ':'')+[c.set&&c.set.name,c.localId+(off&&/^\d+$/.test(c.localId)?'/'+off:''),c.rarity,(jpTwin?'':c.lang==='ja'?'Japanese':'English')].filter(Boolean).join(' · ');
+  $('#c-set').textContent=card.custom?['Added by you',card.localId,card.lang==='ja'?'Japanese':'English'].filter(Boolean).join(' · '):(jpTwin?'Japanese version of this art · English twin: ':'')+[c.set&&c.set.name,c.localId+(off&&/^\d+$/.test(c.localId)?'/'+off:''),c.rarity,(jpTwin?'':c.lang==='ja'?'Japanese':PLANG[plang]||'English')].filter(Boolean).join(' · ');
   $('#c-print').innerHTML=prints.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('');$('#c-print').value=pIdx;
+  { const f=$('#c-plang-f');f.hidden=!!(card.custom||card.lang==='ja');
+    if(!f.hidden){$('#c-plang').innerHTML=Object.entries(PLANG).map(([k,v])=>`<option value="${k}">${v}${k==='ja'?' (same art, own number)':''}</option>`).join('');$('#c-plang').value=plang} }
   $$('#cond-seg button').forEach(b=>b.classList.toggle('on',b.dataset.c===cond));renderGradeBar();
   { const saved=ls.get('cnum',{})[(jpTwin?'jt':card.lang)+':'+card.id];const off=card.set&&card.set.cardCount&&card.set.cardCount.official;
     $('#c-num').value=saved!=null?saved:(jpTwin||card.custom)?(lastRead.num?lastRead.num+(/^\d+$/.test(lastRead.total||'')?'/'+lastRead.total:''):((live.tcg&&live.tcg.number)||'')):jaNoNum()?'':(card.localId?card.localId+(/^\d+$/.test(card.localId)&&off?'/'+off:''):'');
@@ -1257,7 +1295,8 @@ function renderCard(){
 }
 function renderQuick(){
   if(card.custom){$('#c-quick').innerHTML='<p class="note" style="margin:10px 0 0">A card you added yourself. Read eBay comps below. <button class="btn sm" id="own-del" style="margin-left:6px">Remove this card</button></p>';$('#own-del').onclick=()=>{if(!confirm('Remove '+card.name+' from your saved cards?'))return;ls.set('own',ownAll().filter(x=>x.id!==card.id));ls.set('recent',ls.get('recent',[]).filter(x=>x.id!==card.id));show('scan')};return}
-  if(jpTwin){$('#c-quick').innerHTML='<p class="note" style="margin:10px 0 0">Japanese card matched through its English twin (same artwork). Read Japanese eBay comps below, and put the number from your card (bottom right) in Search settings if it isn\'t there.</p>';return}
+  if(jpTwin){$('#c-quick').innerHTML='<p class="note" style="margin:10px 0 0">Japanese card matched through its English twin (same artwork). Read Japanese eBay comps below, and put the number from your card (bottom right) in Search settings if it isn\'t there. Until it has a number, only eBay sales whose photo shows this artwork are counted.</p>';return}
+  if(isEU()){$('#c-quick').innerHTML=`<p class="note" style="margin:10px 0 0">${PLANG[plang]} card: same set and number as the English one, but its comps are kept separate and only eBay sales that say ${PLANG[plang]} count. TCGplayer doesn't sell ${PLANG[plang]} cards, so the math uses eBay.${native.name&&native.name!==card.name?' Also matches titles that call it '+esc(native.name)+'.':''}</p>`;return}
   $('#c-quick').innerHTML='';
 }
 function renderLinks(){
@@ -1270,6 +1309,7 @@ function renderLinks(){
   if((jpTwin||card.custom)&&!num)$('#searchset').open=true;
 }
 $('#c-print').addEventListener('change',e=>{pIdx=+e.target.value;renderCard()});
+$('#c-plang').addEventListener('change',e=>setPlang(e.target.value));
 $('#cond-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cond=b.dataset.c;$$('#cond-seg button').forEach(x=>x.classList.toggle('on',x===b));renderSources();renderMath();const f=$('#cfz-from');if(f){f.value=CFZ_CONDS[cond];$('#cfz-to').value=CFZ_CONDS[cond]}});
 $('#c-q').addEventListener('change',()=>renderLinks());
 function renderGradeBar(){const g=psaG();
@@ -1311,6 +1351,7 @@ function renderSources(){for(const s of Object.keys(SRC))renderSource(s);renderT
 function renderSource(s){
   const el=$('#src-'+s);const d=live[s];const L=links();const url=s==='tcg'?L.tcg:L[s];
   let body='';
+  if(s==='tcg'&&isEU()){el.innerHTML=`<p class="note">TCGplayer only sells English and Japanese Pokémon cards, so there's nothing to read for a ${PLANG[plang]} card. Use the eBay tabs.</p>`;return}
   if(!d)body=`<p class="note">${esc(hintFor(s))}</p>`;
   else if(s==='tcg')body=tcgTable(d);
   else body=ebayTable(d,s);
@@ -1404,7 +1445,8 @@ function ebayTable(d,s){
   const head=`<tr><th></th><th>Title</th>${s==='ebaySold'?'<th>Sold</th>':''}<th class="r">Price</th><th></th></tr>`;
   const rest=items.filter(r=>!keep.has(r));
   const vs=s==='ebaySold'&&f.list.length?`<div class="seg viewseg"><button class="on">List</button><button data-sw="open">▶ Slideshow</button></div>`:'';
-  return `${vs}${f.num?(f.guessedTotal?`<p class="note" style="margin:0 0 8px">Matching ${esc(f.num.n)}/${esc(f.guessedTotal)} (set total worked out from the listings). If that's wrong, type the full number like 008/009 in Search settings below.</p>`:''):`<p class="msg info" style="margin:0 0 8px">Tip: put your card's number (like 008/009) in Search settings below so only that exact card counts.</p>`}
+  const twinWarn=jpTwin&&!f.num&&s!=='ebayList'?`<p class="msg info" style="margin:0 0 8px">No card number yet, so the title alone can't tell this Japanese ${esc(enName||card.name)} from the others. ${items.some(r=>r.look!=null)?'Only sales whose photo shows your card\'s artwork are counted.':'Until the listing photos are checked against your card (needs the picture matcher from the Scan tab), these can include other Japanese '+esc(enName||card.name)+' cards.'} Typing the number from the bottom of your card (Search settings) makes it exact.</p>`:'';
+  return `${vs}${twinWarn}${f.num?(f.guessedTotal?`<p class="note" style="margin:0 0 8px">Matching ${esc(f.num.n)}/${esc(f.guessedTotal)} (set total worked out from the listings). If that's wrong, type the full number like 008/009 in Search settings below.</p>`:''):twinWarn?'':`<p class="msg info" style="margin:0 0 8px">Tip: put your card's number (like 008/009) in Search settings below so only that exact card counts.</p>`}
     ${f.list.length?`<table class="t">${head}${f.list.map(row).join('')}</table>`:'<p class="note">None of these listings match your card closely enough. Check the card number above, or edit the eBay search words.</p>'}
     ${rest.length?`<details style="margin-top:8px"><summary class="sub">${rest.length} other listing${rest.length===1?'':'s'} left out. Each one says why. Tap ＋ Count it if it really is your card</summary><table class="t" style="margin-top:6px">${head}${rest.map(row).join('')}</table></details>`:''}
     <p class="note">Only listings that match your card count in the math. Tap ☆ to pin a sale you want to show a vendor. Your Count it / Don't count choices are kept for this card.</p>`;
@@ -1493,7 +1535,7 @@ document.addEventListener('keydown',e=>{if($('#sw').hidden)return;const feed=$('
   else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const el=feed.querySelector(`.sw-slide[data-i="${SW.cur}"] .sw-strip`);if(el)el.scrollBy({left:(e.key==='ArrowRight'?1:-1)*el.clientWidth,behavior:'smooth'})}});
 const itemUrl=u=>/ebay\.com/.test(u)&&!/ul_noapp/.test(u)?u+(u.includes('?')?'&':'?')+'ul_noapp=1#ul_noapp':u;
 /* ---------- pinned comps (kept until you unpin) ---------- */
-const pinCard=()=>card?(jpTwin?'jt':card.lang)+':'+card.id:'';
+const pinCard=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+(isEU()?':'+plang:''):'';
 const pinId=(src,r)=>src+'|'+(r.url||'')+'|'+r.title+'|'+r.price+'|'+(r.date||'');
 let PINS=null;const pinsAll=()=>PINS||(PINS=ls.get('pins',{}));
 function isPinned(src,r){const a=pinsAll()[pinCard()]||[];return a.some(p=>p.pid===pinId(src,r))}
@@ -1511,6 +1553,7 @@ function renderPins(){const el=$('#pins-panel');const list=(pinsAll()[pinCard()]
 const shortDate=s=>{if(!s)return'';const d=new Date(s);return isNaN(d)?s:d.toLocaleDateString(undefined,{month:'short',day:'numeric'})};
 // other print languages as sellers write them (the word, its own spelling, or the short code)
 const OTHER_LANG=/(?:^|[^a-z])(japanese|japan|jpn|jp|korean|kor|chinese|chn|thai|indonesian|german|deutsch|deutsche|ger|deu|italian|italiano|italiana|ita|french|fran[cç]ais|francaise|fr|fra|spanish|espa[nñ]ol|espanola|spa|esp|portuguese|portugu[eê]s|por|dutch|nederlands|polish|polski|russian)(?![a-z])/;
+const OTHER_LANG_G=new RegExp(OTHER_LANG.source,'g');
 const LANG_NAME={japan:'Japanese',jpn:'Japanese',jp:'Japanese',japanese:'Japanese',korean:'Korean',kor:'Korean',chinese:'Chinese',chn:'Chinese',thai:'Thai',indonesian:'Indonesian',german:'German',deutsch:'German',deutsche:'German',ger:'German',deu:'German',italian:'Italian',italiano:'Italian',italiana:'Italian',ita:'Italian',french:'French','français':'French','francais':'French',francaise:'French',fr:'French',fra:'French',spanish:'Spanish','español':'Spanish',espanol:'Spanish',espanola:'Spanish',spa:'Spanish',esp:'Spanish',portuguese:'Portuguese','português':'Portuguese',portugues:'Portuguese',por:'Portuguese',dutch:'Dutch',nederlands:'Dutch',polish:'Polish',polski:'Polish',russian:'Russian'};
 let WHY='';const NO=w=>{WHY=w;return -1};
 const GRADED=/\b(psa|bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|graded|grade \d+|slab|slabbed|gem mint|gem mt|perfect subs?)\b/i;
@@ -1562,9 +1605,13 @@ function relevance(r,ctx){
     if(BAD.test(r.title.replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
   else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(r.title))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
   // must name the card
-  if(ctx.words.length&&ctx.words.filter(w=>t.includes(w)).length<Math.ceil(ctx.words.length*.75))return NO("title doesn't name your card");
+  const named=ws=>ws.filter(w=>t.includes(w)||(ctx.alt&&deacc(t).includes(w))).length>=Math.ceil(ws.length*.75);
+  if(ctx.words.length&&!named(ctx.words)&&!(ctx.altWords&&ctx.altWords.length&&named(ctx.altWords)))return NO("title doesn't name your card");
   // language
-  const ol=t.match(OTHER_LANG);if(ol&&ctx.lang!=='any'){const w=ol[1];const isJa=/^(japanese|japan|jpn|jp)$/.test(w);
+  if(EU.includes(ctx.lang)){const want=PLANG[ctx.lang];const said=[...t.matchAll(OTHER_LANG_G)].map(m=>LANG_NAME[m[1]]||m[1]);
+    const other=said.find(x=>x!==want);if(other)return NO(other+' card');if(/\benglish\b/.test(t))return NO('English card');
+    if(!said.includes(want))return NO("doesn't say "+want)}
+  const ol=EU.includes(ctx.lang)?null:t.match(OTHER_LANG);if(ol&&ctx.lang!=='any'){const w=ol[1];const isJa=/^(japanese|japan|jpn|jp)$/.test(w);
     if(ctx.lang==='en'||(ctx.lang==='ja'&&!isJa))return NO((LANG_NAME[w]||w)+' card');}
   if(ctx.lang==='ja'&&/\benglish\b/.test(t))return NO('English card');
   const saysJp=/\b(japanese|japan|jpn)\b|日本/.test(t);
@@ -1588,7 +1635,8 @@ function relevance(r,ctx){
   // for a regular print with no stamp of its own, a stamped copy is a different print (prerelease, staff, set stamp…)
   const stampy=/\b(stamp|stamped|prerelease|pre release|staff)\b/.test(t)&&!/\bno stamp\b/.test(t);
   if(stampy&&ctx.print.type!=='reverse'&&!((ctx.print.stamps||[]).filter(x=>!/1st/i.test(x)).length))return NO('stamped copy (different print)');
-  if(!ctx.first&&/\b1st\b|first edition/.test(t))return NO('1st edition');
+  // (a Japanese card found through its English twin: the English printing can't say whether the Japanese one had a 1st Edition mark)
+  if(!ctx.first&&!ctx.twin&&/\b1st\b|first edition/.test(t))return NO('1st edition');
   // wrong era: a year in the title far from when your card came out (e.g. "2021 … 25th Anniversary" for a 2008 card)
   if(ctx.yr){const ys=[...t.matchAll(/(?<![\d$.])(199[6-9]|20[0-3]\d)(?![\d.])/g)].map(m=>+m[1]);if(ys.length&&!ys.some(y=>y>=ctx.yr.lo&&y<=ctx.yr.hi))return NO('year in title is from a different print')}
   // reprint sets that reuse the same art and number
@@ -1628,7 +1676,7 @@ function otherSpeciesRe(nameTokens){const sp=SPECIES_LC.filter(x=>!nameTokens.ha
 function filterEbay(items){
   if(!card)return {list:items,set:new Set(items),ranked:items};
   const yw=yearWindow();
-  const sig=[key(),fxVer,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
+  const sig=[key(),fxVer,plang,native.name,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
   const m=fxMemo.get(items);if(m&&m.sig===sig)return m.res;
   const res=filterEbayRun(items);fxMemo.set(items,{sig,res});return res}
 function filterEbayRun(items){
@@ -1639,8 +1687,12 @@ function filterEbayRun(items){
   if(/[★☆]/.test(name)){nameTokens.add('star');nameTokens.add('gold')}if(/δ/.test(name)){nameTokens.add('delta');nameTokens.add('δ')}if(/lv\.?x/.test(name)){nameTokens.add('lv.x');nameTokens.add('lvx')}
   if(!SPECIES_LC)SPECIES_LC=SPECIES.map(x=>x.toLowerCase()).filter(x=>x.length>=4&&!/[^a-z]/.test(x));
   const setName=((live.tcg&&live.tcg.setName)||(!jpTwin&&card.set&&card.set.name)||'').toLowerCase();
-  const ctx={words:words.slice(0,4),nameTokens,lang:(jpTwin||card.lang==='ja')?'ja':card.custom?'any':'en',print:prints[pIdx]||{},first:((prints[pIdx]||{}).stamps||[]).some(s=>/1st/i.test(s)),
-    num:wantNumber(),species:SPECIES_LC,setWords:setName.split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!/^(pokemon|japanese|black|star|promos?|series|collection)$/.test(w)),
+  const eu=isEU();const nat=eu?deacc(native.name).toLowerCase().replace(/[-–]/g,' '):'';
+  const altWords=nat&&nat!==deacc(name)?nat.replace(/\b(with|the|of|de|des|du|la|le|di|del|von|und|et|e|y)\b/g,' ').split(/[^a-z0-9'.]+/).filter(w=>w.length>=3).slice(0,4):null;
+  const natSet=eu?deacc(native.set).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=4):[];
+  if(altWords)for(const w of altWords)nameTokens.add(w);
+  const ctx={twin:jpTwin,words:words.slice(0,4),altWords,alt:!!altWords,nameTokens,lang:(jpTwin||card.lang==='ja')?'ja':card.custom?'any':eu?plang:'en',print:prints[pIdx]||{},first:((prints[pIdx]||{}).stamps||[]).some(s=>/1st/i.test(s)),
+    num:wantNumber(),species:SPECIES_LC,setWords:[...new Set([...setName.split(/[^a-z0-9]+/),...natSet])].filter(w=>w.length>=4&&!/^(pokemon|japanese|black|star|promos?|series|collection)$/.test(w)),
     exEra:/^ex\d/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
     yr:yearWindow(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
@@ -1662,6 +1714,10 @@ function filterEbayRun(items){
   const looks=ok.map(r=>r.look).filter(v=>v!=null);
   if(looks.length){const best=Math.max(...looks);const cut=Math.max(.36,Math.min(.48,best-.3));
     ok=ok.filter(r=>{if(r.look==null||r.look>=cut)return true;why.set(r,"photo doesn't look like your card ("+Math.round(r.look*100)+'%)');return false})}
+  // Japanese card found through its English twin, and no card number yet: the title can't tell which of that Pokémon's
+  // Japanese cards a listing is, so only listings whose photo shows this exact artwork are counted.
+  if(ctx.lang==='ja'&&jpTwin&&!ctx.num&&looks.length){const best=Math.max(...looks);const need=Math.max(.5,best-.2);
+    ok=ok.filter(r=>{if(r.look!=null&&r.look>=need)return true;why.set(r,r.look==null?"photo not checked, and no card number to confirm it's your card":"photo shows different artwork ("+Math.round(r.look*100)+'%)');return false})}
   // price check against the rest: way low is usually damaged, fake or a different card; way high is usually graded.
   // A strong photo match only gets a wider window, so a played copy of your card isn't mixed into near-mint math.
   const tot=r=>r.price+(r.ship||0);const med=median(ok.map(tot));
@@ -1702,10 +1758,10 @@ function cardBox(im){const W=96,H=Math.max(24,Math.round(96*im.height/im.width))
   return [c0/W,r0/H,bw,bh]}
 // how much a listing photo looks like your card (0–1)
 async function lookScore(im,refs,arefs){let best=-9;const dot=(q,a)=>{let dd=0;for(let j=0;j<128;j++)dd+=q[j]*a[j];return dd};
-  const crops=[[0,0,1,1],[.1,.07,.8,.86]];const box=cardBox(im);if(box)crops.push(box);
-  for(const cr of crops){const q=await embed(im,cr);for(const a of refs)best=Math.max(best,dot(q,a))}
+  const crops=[[0,0,1,1],[.1,.07,.8,.86]];const box=cardBox(im);if(box)crops.push(box);let qBox=null;
+  for(const cr of crops){const q=await embed(im,cr);if(cr===box)qBox=q;for(const a of refs)best=Math.max(best,dot(q,a))}
   // artwork window of the found card: foil pattern, glare and borders matter less there (reverse holos, toploaders)
-  if(box&&arefs.length){const A=PM.art||[.08,.10,.84,.42];let f=-9,a=-9;const q=await embed(im,box);for(const r of refs)f=Math.max(f,dot(q,r));
+  if(box&&arefs.length){const A=PM.art||[.08,.10,.84,.42];let f=-9,a=-9;const q=qBox||await embed(im,box);for(const r of refs)f=Math.max(f,dot(q,r));
     for(const w of [A,[.08,.14,.84,.40]]){const qa=await embed(im,[box[0]+box[2]*w[0],box[1]+box[3]*w[1],box[2]*w[2],box[3]*w[3]],true);for(const r of arefs)a=Math.max(a,dot(qa,r))}
     best=Math.max(best,(f+a)/2,a-.05)}
   return best}
@@ -1715,11 +1771,12 @@ async function checkLooks(srcKey){
   if(!PM.sess||(!card.custom&&!PM.idx[card.lang])){if(!(await pmIsCached()))return;try{await loadPM(card.custom?(S.lang||'en'):card.lang)}catch{return}if(key()!==k)return}
   const refs=lookRefs();if(!refs.length)return;const arefs=lookArtRefs();const rk=k+'|'+(snapFor===card.id?'s':'c')+'2|';
   // only the listings that passed the text rules, best first, capped so phones stay quick
-  const cand=filterEbay(d.items.map(r=>({...r,look:undefined}))).list.slice(0,20).filter(r=>r.img);
+  const cand=filterEbay(d.items.map(r=>({...r,look:undefined}))).list.slice(0,jpTwin&&!wantNumber()?36:20).filter(r=>r.img);
   const todo=cand.filter(r=>!lookCache.has(rk+r.img));
   if(todo.length){lookBusy=true;let n=0;
     try{for(const r of todo){if(key()!==k)break;n++;if(el)el.textContent='Checking listing photos against your card… '+n+'/'+todo.length;
-        try{const im=await loadImg(bigImg(r.img));lookCache.set(rk+r.img,await lookScore(im,refs,arefs))}catch{lookCache.set(rk+r.img,null)}}
+        try{const im=await loadImg(bigImg(r.img));lookCache.set(rk+r.img,await lookScore(im,refs,arefs))}catch{lookCache.set(rk+r.img,null)}
+        await new Promise(res=>setTimeout(res,0))}
     }finally{lookBusy=false}}
   if(key()===k)applyLooks(srcKey,rk);
 }
