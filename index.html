@@ -652,13 +652,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.5.2">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.5.2">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.5.2">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -1191,6 +1191,10 @@ async function openCard(m){
     renderCard();$('#c-set').textContent+=' · Couldn\'t load full details (connection). Links and comps still work; reopen the card to retry.';
   }
 }
+// which TCGplayer price key ("normal", "reverse-holofoil", "1st-edition-holofoil", "unlimited-holofoil"…) is this printing
+function tcgKeyFor(keys,type,first){const ed=k=>/1st/i.test(k)===!!first;
+  const f=type==='reverse'?keys.filter(k=>/reverse/i.test(k)):type==='holo'?keys.filter(k=>/holo/i.test(k)&&!/reverse/i.test(k)):keys.filter(k=>!/holo/i.test(k));
+  return f.find(ed)||(f.length===1?f[0]:f.find(k=>!/1st/i.test(k)))||''}
 function buildPrints(c){
   const out=[];const vd=c.variants_detailed||[];
   const typeName={normal:'Normal',holo:'Holofoil',reverse:'Reverse Holofoil'};
@@ -1201,16 +1205,17 @@ function buildPrints(c){
     const stamps=(v.stamp||[]).map(s=>s.replace(/-/g,' ').replace(/\b1st edition\b/i,'1st Edition'));
     const label=[stamps.join(' '),typeName[v.type]||v.type,v.subtype&&!/^(unlimited)$/.test(v.subtype)?'('+v.subtype.replace(/-/g,' ')+')':''].filter(Boolean).join(' ');
     const tp=v.pricing&&v.pricing.tcgplayer;let tcg=null;
-    if(tp){const k=Object.keys(tp).find(k=>tp[k]&&typeof tp[k]==='object'&&tp[k].marketPrice!=null);if(k)tcg=tp[k]}
-    out.push({label,type:v.type,stamps,pid:(v.thirdParty&&v.thirdParty.tcgplayer)||(tcg&&tcg.productId)||null,tcg,cm:v.pricing&&v.pricing.cardmarket,updated:tp&&tp.updated});
+    // each printing lists the TCGplayer prices of every printing (normal, reverse-holofoil…): take the one that is this printing
+    let tk='';if(tp){const k=tcgKeyFor(Object.keys(tp).filter(k=>tp[k]&&typeof tp[k]==='object'&&tp[k].marketPrice!=null),v.type,stamps.some(x=>/1st/i.test(x)));if(k){tcg=tp[k];tk=k}}
+    out.push({label,type:v.type,stamps,tk,pid:(v.thirdParty&&v.thirdParty.tcgplayer)||(tcg&&tcg.productId)||null,tcg,cm:v.pricing&&v.pricing.cardmarket,updated:tp&&tp.updated});
   }
   // card-level TCGplayer prices/IDs: use them when the printing list has none
   const ctp=c.pricing&&c.pricing.tcgplayer;const ckeys=ctp?Object.keys(ctp).filter(k=>ctp[k]&&typeof ctp[k]==='object'&&'marketPrice' in ctp[k]):[];
   if(ckeys.length&&out.length&&out.every(p=>!p.pid&&!p.tcg))out.length=0;
-  else if(ckeys.length)for(const p of out)if(!p.pid||!p.tcg){const k=ckeys.find(k=>p.type==='reverse'?/reverse/i.test(k):p.type==='holo'?/holo/i.test(k)&&!/reverse/i.test(k)&&((p.stamps||[]).some(s=>/1st/i.test(s))===/1st/i.test(k)):/normal/i.test(k));if(k){p.tcg=p.tcg||ctp[k];p.pid=p.pid||ctp[k].productId;p.updated=p.updated||ctp.updated}}
+  else if(ckeys.length)for(const p of out)if(!p.pid||!p.tcg){const k=ckeys.find(k=>p.type==='reverse'?/reverse/i.test(k):p.type==='holo'?/holo/i.test(k)&&!/reverse/i.test(k)&&((p.stamps||[]).some(s=>/1st/i.test(s))===/1st/i.test(k)):/normal/i.test(k));if(k){p.tcg=p.tcg||ctp[k];p.tk=p.tk||k;p.pid=p.pid||ctp[k].productId;p.updated=p.updated||ctp.updated}}
   if(!out.length){
     const tp=c.pricing&&c.pricing.tcgplayer;
-    if(tp)for(const k of Object.keys(tp))if(tp[k]&&typeof tp[k]==='object'&&'marketPrice' in tp[k])out.push({label:k.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase()),type:/reverse/i.test(k)?'reverse':/holo/i.test(k)?'holo':'normal',stamps:/1st/i.test(k)?['1st Edition']:[],pid:tp[k].productId,tcg:tp[k],cm:c.pricing.cardmarket,updated:tp.updated});
+    if(tp)for(const k of Object.keys(tp))if(tp[k]&&typeof tp[k]==='object'&&'marketPrice' in tp[k])out.push({tk:k,label:k.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase()),type:/reverse/i.test(k)?'reverse':/holo/i.test(k)?'holo':'normal',stamps:/1st/i.test(k)?['1st Edition']:[],pid:tp[k].productId,tcg:tp[k],cm:c.pricing.cardmarket,updated:tp.updated});
     if(!out.length)out.push({label:'Standard',type:'normal',stamps:[],pid:null,tcg:null,cm:c.pricing&&c.pricing.cardmarket});
   }
   // the card list sometimes repeats a printing; keep one of each, and tell apart same-name printings with different TCGplayer pages
@@ -1265,12 +1270,19 @@ function tcgSearchWords(){const nm=(enName||card.name).replace(/[δ★☆]/g,'')
   if(card.lang==='ja'){if(jaNoNum()||!/^\d+$/.test(card.localId||''))return nm;const off=card.set&&card.set.cardCount&&card.set.cardCount.official;
     return nm+' '+card.localId.padStart(3,'0')+(off?'/'+String(off).padStart(3,'0'):'')}
   return promo?nm+' '+card.localId:nm+(card.set&&card.set.name?' '+card.set.name.replace(/^(Pok[eé]mon|EX|SV|SWSH|SM|XY|BW)\s*[:-]?\s*/i,'').trim():'')}
+// TCGplayer's name for the printing you picked ("Reverse Holofoil", "1st Edition Holofoil", "Normal"…).
+// Only sent when the card has more than one printing; the helper double-checks it against the printings TCGplayer lists.
+function tcgPrinting(){const p=prints[pIdx];if(!p||card.custom||jpTwin||prints.length<2)return '';
+  const fromKey=p.tk?String(p.tk).replace(/[-_]/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/(\d)(st)?\s*(edition)/i,'$1st Edition').replace(/\b[a-z]/g,x=>x.toUpperCase()).replace(/\s+/g,' ').trim():'';
+  if(fromKey&&/holofoil|normal|edition|unlimited/i.test(fromKey))return fromKey;
+  const first=(p.stamps||[]).some(s=>/1st/i.test(s));
+  return p.type==='reverse'?'Reverse Holofoil':p.type==='holo'?(first?'1st Edition Holofoil':'Holofoil'):(first?'1st Edition':'Normal')}
 function links(){
   const p=prints[pIdx]||{};const q=$('#c-q').value.trim()||ebayQuery();
   const g=psaG();const ex=g?' -bgs -beckett -cgc -sgc -lot':' -psa -bgs -cgc -sgc -graded -lot';
   // slabs: eBay's own Grade + Grader filters, so a PSA 9 whose title never says "PSA 9" still shows up
   const gf=g?'&Graded=Yes&Grade='+g+'&Professional%2520Grader=Professional%2520Sports%2520Authenticator%2520%2528PSA%2529':'&Graded=No';
-  const tcg=card.custom?'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(card.name):jpTwin?'https://www.tcgplayer.com/search/pokemon-japan/product?q='+encodeURIComponent(card.name+(lastRead.num&&/^\d+$/.test(lastRead.num)?' '+lastRead.num.padStart(3,'0'):'')):p.pid?'https://www.tcgplayer.com/product/'+p.pid+(card.lang==='ja'?'?Language=Japanese':'?Language=English'):'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(tcgSearchWords());
+  const tcg=card.custom?'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(card.name):jpTwin?'https://www.tcgplayer.com/search/pokemon-japan/product?q='+encodeURIComponent(card.name+(lastRead.num&&/^\d+$/.test(lastRead.num)?' '+lastRead.num.padStart(3,'0'):'')):p.pid?'https://www.tcgplayer.com/product/'+p.pid+(card.lang==='ja'?'?Language=Japanese':'?Language=English')+(tcgPrinting()?'&Printing='+encodeURIComponent(tcgPrinting()).replace(/%20/g,'+'):''):'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(tcgSearchWords());
   return {
     tcg,
     ebaySold:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+ex)+'&_sacat=183454&LH_Sold=1&LH_Complete=1&_sop=13'+gf+'&ul_noapp=1#ul_noapp',
@@ -1369,7 +1381,7 @@ function renderSource(s){
 function timeAgo(t){const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' hr ago'}
 function readSource(s,url){
   const p=prints[pIdx]||{};
-  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:s,url,label:card.name+(jpTwin?' (Japanese)':' '+card.localId)+(psaG()?' PSA '+psaG():''),productId:(jpTwin||card.custom)?null:(p.pid||null),pick:s==='tcg'&&!/\/product\//.test(url),cond,num:(($('#c-num').value.trim().split('/')[0])||(jaNoNum()?'':card.localId)||'')},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:s,url,label:card.name+(jpTwin?' (Japanese)':' '+card.localId)+(psaG()?' PSA '+psaG():''),productId:(jpTwin||card.custom)?null:(p.pid||null),pick:s==='tcg'&&!/\/product\//.test(url),printing:s==='tcg'?tcgPrinting():'',ptype:s==='tcg'&&tcgPrinting()?(prints[pIdx]||{}).type:'',first:((prints[pIdx]||{}).stamps||[]).some(x=>/1st/i.test(x)),cond,num:(($('#c-num').value.trim().split('/')[0])||(jaNoNum()?'':card.localId)||'')},location.origin);
   else if(!sessionStorage.getItem('ccs.nohelper')){sessionStorage.setItem('ccs.nohelper','1');setTimeout(()=>alert('Helper not installed, so the page will just open. Copy the page and use Paste, or set up the helper on the Helper tab.'),50)}
   window.open(/ebay\.com/.test(url)?'go.html?u='+encodeURIComponent(url):url,'_blank','noopener');
 }
@@ -1500,7 +1512,7 @@ function swPrep(i,imgOnly){const L=SW.sorted||[];const r=L[i];const el=$('#sw-fe
   if(imgOnly)return;
   const msg=el.querySelector('[data-msg]');
   if(!r.url||SW.photos.has(r.url))return;
-  if(!helperOn()||!photosOn()){if(msg&&i===SW.cur)msg.textContent=helperOn()?'Update the helper (v1.5.2) to see every photo of each listing. Showing the main photo.':'Showing the main photo. Install the helper to see every photo.';return}
+  if(!helperOn()||!photosOn()){if(msg&&i===SW.cur)msg.textContent=helperOn()?'Update the helper to see every photo of each listing. Showing the main photo.':'Showing the main photo. Install the helper to see every photo.';return}
   if(SW.err==='check'){if(msg&&i===SW.cur)msg.textContent='eBay wants a human check. Tap Open on eBay, do the check there, then come back.';return}
   if(SW.asked.has(r.url))return;SW.asked.add(r.url);
   window.postMessage({ccs:'photos',url:r.url,ahead:i-SW.cur},location.origin)}
@@ -1966,7 +1978,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.5.2'?' <b>An update (v1.5.2) is available.</b> <a href="chaundoo-scan-helper.user.js?v=1.5.2&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.2.2 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.0'?' <b>An update (v1.6.0) is available: TCGplayer reads only the printing you picked.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.0&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.0 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
@@ -1981,7 +1993,7 @@ $('#pm-ready').addEventListener('click',async()=>{const b=$('#pm-ready');b.disab
 if(DEBUG)window.__ccs={embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
-  get live(){return live},mathText(){return $('#math').innerText},tabText(s){return $('#src-'+s).innerText}};
+  get live(){return live},renderMath,renderSources,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
 })();
 </script>
 </body></html>
