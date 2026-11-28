@@ -505,14 +505,11 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <div class="mark" aria-hidden="true"></div>
       <div>
         <h1>Chaundoo Card Scan</h1>
-        <p>Snap a card, pull comps, get buy and flip numbers. Brother site to <a href="https://chaundoo.github.io/card-flipz/">Chaundoo Card Flipz</a></p>
+        <p>Snap a card and pull live comps. Brother site to <a href="https://chaundoo.github.io/card-flipz/">Chaundoo Card Flipz</a></p>
       </div>
     </div>
     <div class="settings" id="settings">
       <label class="set-chip gold">Vendor pays <input id="s-vendor" type="number" inputmode="decimal" step="1"> %</label>
-      <label class="set-chip">Target profit <input id="s-target" type="number" inputmode="decimal" step="1"> %</label>
-      <label class="set-chip">eBay fee <input id="s-fee" type="number" inputmode="decimal" step="0.25"> %</label>
-      <label class="set-chip">Ship $ <input id="s-ship" type="number" inputmode="decimal" step="0.25"></label>
     </div>
     <div class="viewctl">
       <div class="seg2" id="layout-seg" role="group" aria-label="Layout"><button data-layout="phone">📱 Phone</button><button data-layout="desktop">🖥 Desktop</button></div>
@@ -613,16 +610,6 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
         </details>
       </div>
 
-      <div class="panel" id="math-panel">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px">
-          <h2 style="margin:0">Buy and flip math</h2>
-          <label class="set-chip gold" style="font-size:13px">Sticker $ <input id="c-sticker" type="number" inputmode="decimal" step="0.01" style="width:78px"></label>
-        </div>
-        <div class="field" id="cond-field" style="margin-bottom:10px"><span>Condition you're buying</span>
-          <div class="seg" id="cond-seg"><button data-c="NM">NM</button><button data-c="LP" class="on">LP</button><button data-c="MP">MP</button><button data-c="HP">HP</button><button data-c="DMG">DMG</button></div>
-        </div>
-        <div id="math"></div>
-      </div>
       <div class="panel" id="pins-panel" hidden></div>
       <div class="panel" id="cfz-panel" hidden></div>
     </div>
@@ -688,7 +675,7 @@ const COND_FACTOR={NM:1,LP:.85,MP:.7,HP:.55,DMG:.4};
 /* ---------- settings ---------- */
 const S=Object.assign({vendor:70,target:25,fee:13.25,ship:1.5,lang:'en'},ls.get('settings',{}));
 const bindSet=(id,key)=>{const el=$(id);el.value=S[key];el.addEventListener('input',()=>{const v=parseFloat(el.value);if(isFinite(v)){S[key]=v;ls.set('settings',S);renderMath()}})};
-bindSet('#s-vendor','vendor');bindSet('#s-target','target');bindSet('#s-fee','fee');bindSet('#s-ship','ship');
+bindSet('#s-vendor','vendor');
 
 /* ---------- layout + theme ---------- */
 const THEME_BG={light:'#1b2540',normal:'#0e1322',dark:'#09090b'};
@@ -1166,11 +1153,11 @@ function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Objec
 const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
 async function openCard(m){
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
-  card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#math').innerHTML='';$('#pins-panel').hidden=true;
+  card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#pins-panel').hidden=true;
   $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=m.image?`<img src="${esc(imgUrl(m.image,'high'))}" alt="">`:'No picture';
   if(m.custom||m.own){const own=ownAll().find(x=>x.id===m.id)||m;
     card={id:own.id,name:own.name,localId:own.localId||'',lang:own.lang,image:own.image,custom:true,set:{name:'Added by you'}};jpTwin=false;enName=own.name;initPlang(m);
-    prints=[{label:'As added',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';$('#c-sticker').value='';
+    prints=[{label:'As added',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';
     $('#c-art').innerHTML=`<img src="${esc(own.image)}" alt="">`;
     pushRecent({id:own.id,lang:own.lang,name:own.name,image:own.image,setName:'Added by you',localId:own.localId||'',custom:true});renderCard();return}
   try{
@@ -1181,13 +1168,13 @@ async function openCard(m){
     if(/prime/i.test(c.rarity||'')&&!/prime/i.test(enName))enName+=' Prime';
     let jaT='';if(m.lang==='ja'){jaT=await jaToEn(c.name);if(jaT)enName=jaT}
     if(m.lang==='ja'&&!jaT&&c.dexId&&c.dexId.length){try{const e=await getJSON(API+'en/cards?dexId=eq:'+c.dexId[0]+'&pagination:itemsPerPage=1');if(e[0]){const base=e[0].name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|V-UNION|δ|LV\.X|BREAK)$/,'');const suf=(c.name.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];enName=base+(suf?' '+suf:'')}}catch{}}
-    prints=buildPrints(c);pIdx=0;cond='LP';$('#c-sticker').value='';initPlang(m);
+    prints=buildPrints(c);pIdx=0;cond='LP';initPlang(m);
     pushRecent({id:m.id,lang:m.lang,twin:!!m.twin,name:c.name,image:c.image,setName:c.set&&c.set.name,localId:c.localId,official:c.set&&c.set.cardCount&&c.set.cardCount.official});
     renderCard();
   }catch(e){
     // never keep the previous card's data: fall back to what the match list knew about this card
     card={id:m.id,name:m.name,localId:m.localId||'',lang:m.lang,image:m.image,set:{name:m.setName||'',id:m.id.slice(0,m.id.lastIndexOf('-')),cardCount:{official:m.official}}};jpTwin=!!m.twin;enName=m.name;
-    prints=[{label:'Details unavailable',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';$('#c-sticker').value='';initPlang(m);
+    prints=[{label:'Details unavailable',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';initPlang(m);
     renderCard();$('#c-set').textContent+=' · Couldn\'t load full details (connection). Links and comps still work; reopen the card to retry.';
   }
 }
@@ -1322,18 +1309,16 @@ function renderLinks(){
 }
 $('#c-print').addEventListener('change',e=>{pIdx=+e.target.value;renderCard()});
 $('#c-plang').addEventListener('change',e=>setPlang(e.target.value));
-$('#cond-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cond=b.dataset.c;$$('#cond-seg button').forEach(x=>x.classList.toggle('on',x===b));renderSources();renderMath();const f=$('#cfz-from');if(f){f.value=CFZ_CONDS[cond];$('#cfz-to').value=CFZ_CONDS[cond]}});
 $('#c-q').addEventListener('change',()=>renderLinks());
 function renderGradeBar(){const g=psaG();
   $$('#kind-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.k==='psa')===!!g));
   $('#grade-seg').hidden=!g;$$('#grade-seg button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
   $('#grade-note').textContent=g?'PSA '+g+' slabs of the printing you picked · eBay only (TCGplayer doesn\'t sell slabs)':'';
-  $('#cond-field').hidden=!!g}
+  {const cf=$('#cond-field');if(cf)cf.hidden=!!g}}
 function setGrade(g){grade=g;ls.set('grade',g);if(g!=='raw')ls.set('psaLast',g);if(g!=='raw'&&srcTab==='tcg')srcTab='ebaySold';if(g==='raw'&&!(jpTwin||(card&&card.custom)))srcTab='tcg';if(card)renderCard();else renderGradeBar()}
 $('#kind-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k==='raw')setGrade('raw');else if(!psaG())setGrade(String(ls.get('psaLast','10')))});
 $('#grade-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setGrade(b.dataset.g)});
 $('#c-num').addEventListener('change',()=>{if(!card)return;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=$('#c-num').value.trim();ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks();renderSources();renderMath()});
-$('#c-sticker').addEventListener('input',renderMath);
 
 /* ---------- live sources ---------- */
 const SRC={
@@ -1461,7 +1446,7 @@ function ebayTable(d,s){
   return `${vs}${twinWarn}${f.num?(f.guessedTotal?`<p class="note" style="margin:0 0 8px">Matching ${esc(f.num.n)}/${esc(f.guessedTotal)} (set total worked out from the listings). If that's wrong, type the full number like 008/009 in Search settings below.</p>`:''):twinWarn?'':`<p class="msg info" style="margin:0 0 8px">Tip: put your card's number (like 008/009) in Search settings below so only that exact card counts.</p>`}
     ${f.list.length?`<table class="t">${head}${f.list.map(row).join('')}</table>`:'<p class="note">None of these listings match your card closely enough. Check the card number above, or edit the eBay search words.</p>'}
     ${rest.length?`<details style="margin-top:8px"><summary class="sub">${rest.length} other listing${rest.length===1?'':'s'} left out. Each one says why. Tap ＋ Count it if it really is your card</summary><table class="t" style="margin-top:6px">${head}${rest.map(row).join('')}</table></details>`:''}
-    <p class="note">Only listings that match your card count in the math. Tap ☆ to pin a sale you want to show a vendor. Your Count it / Don't count choices are kept for this card.</p>`;
+    <p class="note">Only listings that match your card are counted. Tap ☆ to pin a sale you want to show a vendor. Your Count it / Don't count choices are kept for this card.</p>`;
 }
 /* ---------- sold slideshow: swipe up/down between sales, left/right through each listing's photos ----------
    Photos beyond the first come from the listing page. The helper fetches them only for the sale on screen and the next one,
@@ -1853,7 +1838,7 @@ function renderMath(){
   let low=null;if(live.ebayList&&live.ebayList.items){const f=filterEbay(live.ebayList.items).list;if(f.length)low=Math.min(...f.map(r=>r.price+(r.ship||0)))}
   let mv=null,est=false;
   if(parts.length){const W=parts.reduce((a,b)=>a+b.w,0);mv=parts.reduce((a,b)=>a+b.v*b.w,0)/W}
-  const el=$('#math');
+  lastMV=mv;const el=$('#math');if(!el)return; // the Buy and flip math panel was removed; this only keeps the Profit log's expected value
   if(mv==null){el.innerHTML='<div class="verdict na"><h3>Need live comps</h3><p class="note">'+(g?'Read eBay last sold for PSA '+g+' slabs in Live comps and the buy and flip numbers fill in here. '+(live.ebaySold?'No PSA '+g+' sales of this printing came through: try a grade next to it, or tap ＋ Count it on a row.':''):'Read TCGplayer or eBay last sold in Live comps and the buy and flip numbers fill in here. ')+(!g&&live.tcg&&!ts.length?'TCGplayer has no '+cond+' sales for this printing, so pick another condition or read eBay.':'')+'</p></div>';return}
   if(low!=null&&low<mv*.9)notes.push(['warn',`Cheapest eBay listing is ${money(low)}, under the comp value. Buyers can get it cheaper, so don't count on the top number.`]);
   lastMV=mv;const vendorExit=mv*S.vendor/100;
@@ -1942,7 +1927,7 @@ async function renderCfz(){
    <div class="row" style="margin-top:10px">
      <label class="field" style="flex:1 1 100%"><span>Card show</span><select id="cfz-show"><option value="__new">New card show today</option>${opts}</select></label>
      <label class="field" id="cfz-newname-w" style="flex:1 1 100%"><span>New show name</span><input id="cfz-newname" placeholder="Card show" autocomplete="off"></label>
-     <label class="field"><span>Paid $</span><input id="cfz-bought" type="number" inputmode="decimal" step="0.01" value="${esc($('#c-sticker').value||'')}"></label>
+     <label class="field"><span>Paid $</span><input id="cfz-bought" type="number" inputmode="decimal" step="0.01" value=""></label>
      <label class="field"><span>Sold $ (blank = holding)</span><input id="cfz-sold" type="number" inputmode="decimal" step="0.01"></label>
      <label class="field"><span>Bought as</span><select id="cfz-from">${['nm','lp','mp','dmg'].map(k=>`<option value="${k}" ${k===L?'selected':''}>${k.toUpperCase()}</option>`).join('')}</select></label>
      <label class="field"><span>Selling as</span><select id="cfz-to">${['nm','lp','mp','dmg'].map(k=>`<option value="${k}" ${k===L?'selected':''}>${k.toUpperCase()}</option>`).join('')}</select></label>
