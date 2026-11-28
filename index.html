@@ -882,8 +882,12 @@ async function handleCard(canvas,isCropped){
       // name read but not the number: the same artwork is often printed in several sets (Base Set, Base Set 2, Legendary
       // Collection, Evolutions…). The picture can't tell those apart, so list every printing with that name that looks the same.
       if(okName&&!okNum&&r.name){
-        try{const t=await search(lang,r.name,'','');const top=v.find(c=>c.chips.includes('name ✓'));const ref=top?top.sim:null;
-          const twins=t.map(c=>({...c,sim:picSim(c.lang||lang,c.id)})).filter(c=>ref==null||c.sim==null||c.sim>=ref-.1)
+        try{// every card with exactly this name (not capped), then only the ones whose picture is close to the best match
+          const nm=r.name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|BREAK|LV\.?X)$/,'').trim();const sets=await getSets(lang);const setById=Object.fromEntries(sets.map(x=>[x.id,x]));
+          const all=await getJSON(API+lang+'/cards?name=eq:'+encodeURIComponent(r.name)).catch(()=>[]);
+          const t=(all&&all.length?all:await getJSON(API+lang+'/cards?name=eq:'+encodeURIComponent(nm)).catch(()=>[])||[]).map(c=>{const st=setById[c.id.slice(0,c.id.lastIndexOf('-'))];return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:st&&st.name,official:st&&st.cardCount&&st.cardCount.official,lang}});
+          const top=v.find(c=>c.chips.includes('name ✓'));const ref=top?top.sim:null;
+          const twins=t.map(c=>({...c,sim:picSim(c.lang||lang,c.id)})).filter(c=>c.sim!=null&&(ref==null||c.sim>=ref-.18)).sort((a,b)=>b.sim-a.sim).slice(0,10)
             .map(c=>({...c,score:(c.sim??0)+.05,chips:['name ✓','same art?']}));
           const merged=[...v.filter(c=>c.chips.includes('name ✓')),...twins.filter(c=>!v.some(x=>x.id===c.id))].sort((a,b)=>(b.sim??-9)-(a.sim??-9));
           if(merged.length>1){renderMatches(merged.slice(0,12).concat(v.filter(c=>!merged.some(x=>x.id===c.id))).slice(0,20),'Best picture matches');rescued=true;
