@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.6.0
+// @version      1.6.1
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -22,7 +22,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.6.0';
+  const VER = '1.6.1';
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -53,10 +53,17 @@
         await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', first: !!d.first, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
-        deliver(d.key);
+        lastRev = null; deliver(d.key);
       }
     });
-    setInterval(() => deliver(document.documentElement.dataset.ccsKey), 1500);
+    // Speed: this used to read every saved result (all recent TCGplayer/eBay reads) every 1.5 s for as long as Card Scan was open.
+    // Now it checks a tiny "something new was saved" stamp and only reads the results when that stamp or the open card changes.
+    let lastRev = null, lastKey = '';
+    setInterval(async () => {
+      const k = document.documentElement.dataset.ccsKey || ''; if (!k || document.hidden) return;
+      const rev = await get('rev', 0); if (rev === lastRev && k === lastKey) return;
+      lastRev = rev; lastKey = k; deliver(k);
+    }, 1500);
 
     /* photos for the sold slideshow: Card Scan asks for one listing at a time (the one on screen and the next).
        One page at a time with a pause between, newest ask first, kept for 7 days, stops if eBay asks for a human check. */
@@ -141,7 +148,7 @@
     const all = await get('results', {});
     for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
     all[p.key + '|' + source] = { ...payload, at: Date.now(), via: 'helper', url: location.href };
-    await set('results', all);
+    await set('results', all); await set('rev', Date.now());
     status('Sent to Card Scan ✓ — switch back to that tab' + (p.label ? ' (' + p.label + ')' : ''));
     return true;
   }
