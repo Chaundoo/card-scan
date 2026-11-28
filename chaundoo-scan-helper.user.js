@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.6.1
+// @version      1.6.2
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -22,7 +22,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.6.1';
+  const VER = '1.6.2';
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -218,7 +218,9 @@
   }
   function bestPrinting(opts, p) {
     const lo = o => o.toLowerCase(); const ed = o => /1st/.test(lo(o)) === !!p.first;
-    const f = p.ptype === 'reverse' ? opts.filter(o => /reverse/.test(lo(o))) : p.ptype === 'holo' ? opts.filter(o => /holo/.test(lo(o)) && !/reverse/.test(lo(o))) : opts.filter(o => !/holo/.test(lo(o)));
+    let f = p.ptype === 'reverse' ? opts.filter(o => /reverse/.test(lo(o))) : p.ptype === 'holo' ? opts.filter(o => /holo/.test(lo(o)) && !/reverse/.test(lo(o))) : opts.filter(o => !/holo/.test(lo(o)));
+    // catalog says Normal but TCGplayer calls it Holofoil (or the other way round): reverse vs not is what matters
+    if (!f.length && p.ptype !== 'reverse') f = opts.filter(o => !/reverse/.test(lo(o)));
     return f.find(ed) || (f.length === 1 ? f[0] : f.find(o => !/1st/.test(lo(o)))) || '';
   }
   async function ensurePrinting(pid) {
