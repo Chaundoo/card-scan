@@ -720,6 +720,26 @@ async function getSets(lang){
 }
 const normNum=n=>String(n||'').toUpperCase().replace(/\s/g,'').replace(/^([A-Z-]*)0*(\d)/,'$1$2');
 const imgUrl=(img,q='low')=>!img?null:/^data:|\.(png|jpe?g|webp)$/i.test(img)?img:img+'/'+q+'.webp';
+/* ---------- card pictures with backups ----------
+   Pictures normally come from the card catalog's image server (TCGdex). When that server is down, each picture falls back
+   to the same card on pokemontcg.io, then TCGplayer's product photo (when the product is known). If the catalog's server
+   keeps failing, it's tried last for the rest of the visit so pictures don't wait on it. */
+let TDX_FAIL=0,TDX_OK=0;
+function ptcgUrl(c,big){ // pokemontcg.io names sets a little differently: sv03 → sv3, sv03.5 → sv3pt5, swsh12.5 → swsh12pt5, sm7.5 → sm75
+  if(!c||!c.id||c.lang==='ja'||c.custom)return null;const i=c.id.lastIndexOf('-');if(i<1)return null;
+  let set=c.id.slice(0,i).replace(/^([a-z]+)0+(\d)/,'$1$2');const num=String(c.localId||c.id.slice(i+1)).replace(/^0+(\d)/,'$1');
+  set=/^(sv|swsh1[2-9])/.test(set)?set.replace('.5','pt5'):set.replace('.','');
+  return 'https://images.pokemontcg.io/'+set+'/'+encodeURIComponent(num)+(big?'_hires':'')+'.png'}
+const tcgImgUrls=(pid,big)=>pid?big?['https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_400w.jpg','https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_in_1000x1000.jpg']:['https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_200w.jpg']:[];
+function cardPics(c,big,pid){if(!c)return [];if(c.custom)return c.image?[c.image]:[];
+  const tdx=c.image?[imgUrl(c.image,big?'high':'low')]:[];const rest=[ptcgUrl(c,big),...tcgImgUrls(pid,big)].filter(Boolean);
+  return [...new Set(TDX_FAIL>=2&&!TDX_OK?[...rest,...tdx]:[...tdx,...rest])]}
+function picTag(c,big,pid){const a=cardPics(c,big,pid);return a.length?`<img ${big?'':'loading="lazy" '}decoding="async" src="${esc(a[0])}" data-alts="${esc(a.slice(1).join('|'))}" alt="">`:'No picture'}
+document.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&/assets\.tcgdex\.net/.test(t.src))TDX_OK++},true);
+document.addEventListener('error',e=>{const t=e.target;if(!t||t.tagName!=='IMG'||t.dataset.alts==null)return;
+  if(/assets\.tcgdex\.net/.test(t.src))TDX_FAIL++;
+  const a=t.dataset.alts.split('|').filter(Boolean);if(a.length){t.dataset.alts=a.slice(1).join('|');t.src=a[0]}
+  else{const sp=document.createElement('span');sp.className='note';sp.textContent='No picture';t.replaceWith(sp)}},true);
 
 /* ---------- OCR ---------- */
 let workerP=null,ocrLogger=null;
@@ -1105,13 +1125,15 @@ async function doSearch(){scanMatches=false;
 $('#search-btn').addEventListener('click',doSearch);
 ['#f-name','#f-num','#f-total'].forEach(s=>$(s).addEventListener('keydown',e=>{if(e.key==='Enter')doSearch()}));
 $('#clear-btn').addEventListener('click',()=>{['#f-name','#f-num','#f-total'].forEach(s=>$(s).value='');$('#preview').hidden=true;msg('#scan-msg','');$('#matches-wrap').hidden=true});
-let matches=[];
-function renderMatches(list,title){
-  matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
-  $('#matches').innerHTML=list.map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${c.image?`<img loading="lazy" src="${esc(imgUrl(c.image))}" alt="">`:'No picture'}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
+let matches=[],matchesShown=0;
+function renderMatches(list,title,keep){
+  if(!keep)matchesShown=0;matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
+  const shown=matchesShown||12;
+  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
+  if(list.length>shown)$('#matches').insertAdjacentHTML('beforeend',`<button class="btn ghost" id="matches-more" style="grid-column:1/-1">Show ${Math.min(12,list.length-shown)} more (${list.length-shown} left · pictures load only when shown, to save data)</button>`);
   if(list.length)$('#matches-wrap').scrollIntoView({behavior:'smooth',block:'start'});
 }
-$('#matches').addEventListener('click',e=>{const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];snapFor=scanMatches?m.id:null;openCard(m)}});
+$('#matches').addEventListener('click',e=>{if(e.target.id==='matches-more'){matchesShown=(matchesShown||12)+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];snapFor=scanMatches?m.id:null;openCard(m)}});
 
 /* ---------- card ---------- */
 let lastMV=null,card=null,prints=[],pIdx=0,cond='LP',live={},enName='',lastRead={},jpTwin=false;
@@ -1170,7 +1192,7 @@ const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+p
 async function openCard(m){
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
   card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#pins-panel').hidden=true;
-  $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=m.image?`<img src="${esc(imgUrl(m.image,'high'))}" alt="">`:'No picture';
+  $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=picTag({...m,custom:false},true);
   if(m.custom||m.own){const own=ownAll().find(x=>x.id===m.id)||m;
     card={id:own.id,name:own.name,localId:own.localId||'',lang:own.lang,image:own.image,custom:true,set:{name:'Added by you'}};jpTwin=false;enName=own.name;initPlang(m);
     prints=[{label:'As added',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';
@@ -1185,6 +1207,9 @@ async function openCard(m){
     let jaT='';if(m.lang==='ja'){jaT=await jaToEn(c.name);if(jaT)enName=jaT}
     if(m.lang==='ja'&&!jaT&&c.dexId&&c.dexId.length){try{const e=await getJSON(API+'en/cards?dexId=eq:'+c.dexId[0]+'&pagination:itemsPerPage=1');if(e[0]){const base=e[0].name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|V-UNION|δ|LV\.X|BREAK)$/,'');const suf=(c.name.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];enName=base+(suf?' '+suf:'')}}catch{}}
     prints=buildPrints(c);pIdx=0;cond='LP';initPlang(m);
+    { const pid=!jpTwin&&c.lang!=='ja'?(prints.find(p=>p.pid)||{}).pid:null;const im=$('#c-art img');
+      if(pid){if(im&&im.dataset.alts!=null)im.dataset.alts=[im.dataset.alts,...tcgImgUrls(pid,true)].filter(Boolean).join('|');
+        else if(!im)$('#c-art').innerHTML=picTag({...c,lang:m.lang},true,pid)} }
     pushRecent({id:m.id,lang:m.lang,twin:!!m.twin,name:c.name,image:c.image,setName:c.set&&c.set.name,localId:c.localId,official:c.set&&c.set.cardCount&&c.set.cardCount.official});
     renderCard();
   }catch(e){
@@ -1986,7 +2011,7 @@ async function renderCfz(){
 /* ---------- recent ---------- */
 function pushRecent(c){let r=ls.get('recent',[]).filter(x=>!(x.id===c.id&&x.lang===c.lang&&!!x.twin===!!c.twin));r.unshift(c);ls.set('recent',r.slice(0,40))}
 function renderRecent(){const r=ls.get('recent',[]);$('#recent').innerHTML=r.length?r.map((c,i)=>{const sm=liveSummary((c.twin?'jt':c.lang)+':'+c.id+':');const left=sm?Math.max(1,Math.round((sm.at+LIVE_TTL-Date.now())/36e5)):0;
-  return `<button class="ritem" data-i="${i}"><div class="art">${c.image?`<img loading="lazy" src="${esc(c.custom?c.image:imgUrl(c.image))}" alt="">`:''}</div><div style="min-width:0"><b>${esc(c.name)}</b><div class="sub">${esc(c.setName||'')} · ${esc(c.localId)}${c.official?'/'+c.official:''} · ${c.twin?'Japanese (via English twin)':c.lang==='ja'?'Japanese':'English'}</div>${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length?`<span class="pill warn" style="margin-top:4px;margin-right:4px">★ ${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length} pinned</span>`:''}${sm?`<span class="pill pos" style="margin-top:4px">Comps saved · read ${timeAgo(sm.at)} · clears in ${left}h</span>`:''}</div></button>`}).join(''):'<p class="note">Nothing yet.</p>'}
+  return `<button class="ritem" data-i="${i}"><div class="art">${picTag(c,false)}</div><div style="min-width:0"><b>${esc(c.name)}</b><div class="sub">${esc(c.setName||'')} · ${esc(c.localId)}${c.official?'/'+c.official:''} · ${c.twin?'Japanese (via English twin)':c.lang==='ja'?'Japanese':'English'}</div>${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length?`<span class="pill warn" style="margin-top:4px;margin-right:4px">★ ${(pinsAll()[(c.twin?'jt':c.lang)+':'+c.id]||[]).length} pinned</span>`:''}${sm?`<span class="pill pos" style="margin-top:4px">Comps saved · read ${timeAgo(sm.at)} · clears in ${left}h</span>`:''}</div></button>`}).join(''):'<p class="note">Nothing yet.</p>'}
 $('#recent').addEventListener('click',e=>{const b=e.target.closest('.ritem');if(b){const c=ls.get('recent',[])[+b.dataset.i];openCard(c)}});
 $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={};liveFlush();liveStore.clear();renderRecent()});
 
@@ -2010,7 +2035,7 @@ $('#pm-ready').addEventListener('click',async()=>{const b=$('#pm-ready');b.disab
 if(DEBUG)window.__ccs={embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
-  get live(){return live},renderMath,renderSources,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
+  get live(){return live},renderMath,renderSources,renderMatches,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
 })();
 </script>
 </body></html>
