@@ -1188,7 +1188,7 @@ function liveSave(k,v){const a=liveAll();a[k]=v;const keys=Object.keys(a);
   if(keys.length>60){const last=x=>Math.max(0,...Object.values(a[x]).map(o=>o.at||0));keys.sort((x,y)=>last(x)-last(y));for(const old of keys.slice(0,keys.length-60))delete a[old]}
   fxVer++;liveFlushSoon()}
 function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Object.keys(a))if(k.startsWith(prefix))for(const s of Object.values(a[k])){n++;at=Math.max(at,s.at)}return n?{n,at}:null}
-const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+pIdx+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
+const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+((prints[pIdx]&&prints[pIdx].special)?'sp'+prints[pIdx].pid:pIdx)+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
 async function openCard(m){
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
   card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#pins-panel').hidden=true;
@@ -1207,6 +1207,7 @@ async function openCard(m){
     let jaT='';if(m.lang==='ja'){jaT=await jaToEn(c.name);if(jaT)enName=jaT}
     if(m.lang==='ja'&&!jaT&&c.dexId&&c.dexId.length){try{const e=await getJSON(API+'en/cards?dexId=eq:'+c.dexId[0]+'&pagination:itemsPerPage=1');if(e[0]){const base=e[0].name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|V-UNION|δ|LV\.X|BREAK)$/,'');const suf=(c.name.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];enName=base+(suf?' '+suf:'')}}catch{}}
     prints=buildPrints(c);pIdx=0;cond='LP';initPlang(m);
+    addSpecials(c,!!m.twin);
     { const pid=!jpTwin&&c.lang!=='ja'?(prints.find(p=>p.pid)||{}).pid:null;const im=$('#c-art img');
       if(pid){if(im&&im.dataset.alts!=null)im.dataset.alts=[im.dataset.alts,...tcgImgUrls(pid,true)].filter(Boolean).join('|');
         else if(!im)$('#c-art').innerHTML=picTag({...c,lang:m.lang},true,pid)} }
@@ -1254,6 +1255,76 @@ function buildPrints(c){
   const cnt={},idx={};ded.forEach(p=>cnt[p.label]=(cnt[p.label]||0)+1);ded.forEach(p=>{const l=p.label;if(cnt[l]>1){idx[l]=(idx[l]||0)+1;p.label=l+' ('+idx[l]+')'}});
   return ded;
 }
+/* ---------- stamped & special printings ----------
+   The card catalog only knows the set printings. TCGplayer lists stamped and special versions as their own products
+   (Blaziken 14/111 National Championships, Snorlax 80/106 Build-a-Bear, Rayquaza ex δ 97/101 2007 World Championships deck…).
+   index/specials.json is a weekly copy of that list (scripts/build_specials.py). Same name + same number = a special version. */
+let SPECIALS_P=null;
+function loadSpecials(){if(!SPECIALS_P)SPECIALS_P=getJSON('index/specials.json').then(d=>{const by=new Map();
+  for(const r of (d&&d.cards)||[]){const n=String(r[3]||'').split('/')[0];const k=specName(r[1])+'|'+normNum(n);if(!by.has(k))by.set(k,[]);by.get(k).push(r)}return by}).catch(()=>{SPECIALS_P=null;return new Map()});return SPECIALS_P}
+const specName=n=>normName(String(n||'').replace(/\(delta species\)|δ|\bdelta\b/gi,' ').replace(/\s+(lv\.?\s?x)$/i,'lvx'));
+// eBay words for each kind of special print: q = words added to the search, need = the title must say one of them
+const SPECIAL_RULES=[
+  [/world championships \d{4} deck/i,{q:'(world,worlds,wcd,championship,championships)',need:/\b(world|worlds|wcd|championships?)\b/,pc:l=>'world championship '+(l.match(/\d{4}/)||[''])[0],allow:/\b(world championships?|championship decks?|wcd|deck|decks|signed|signature|autograph|autographed)\b/gi}],
+  [/national championships?/i,{q:'(national,nationals,natls)',need:/\b(nationals?|natls)\b/}],
+  [/regional championships?/i,{q:'(regional,regionals)',need:/\bregionals?\b/}],
+  [/(state|province|territory) championships?/i,{q:'(state,states,province,provinces)',need:/\b(states?|provinces?|territory)\b/}],
+  [/city championships?/i,{q:'(city,cities)',need:/\b(city|cities)\b/}],
+  [/world championships?/i,{q:'(world,worlds)',need:/\b(world|worlds)\b/}],
+  [/championship/i,{q:'(championship,championships)',need:/\bchampionships?\b/}],
+  [/build.?a.?bear/i,{q:'(build,bab,bear)',need:/build ?a ?bear|\bbab\b|\bbear\b/,pc:()=>'build a bear'}],
+  [/pre.?release/i,{q:'(prerelease,pre-release)',need:/\bpre ?release\b/}],
+  [/prize pack/i,{q:'(prize,play)',need:/\bprize\b|\bplay!? ?(pokemon )?stamp|\bplay pokemon\b/,pc:()=>'prize pack'}],
+  [/league/i,{q:'league',need:/\bleague\b/}],
+  [/professor/i,{q:'professor',need:/\bprofessor\b/}],
+  [/trick or trade/i,{q:'(trick,pumpkin,halloween)',need:/\b(trick or trade|pumpkin|halloween)\b/,pc:()=>'trick or trade'}],
+  [/cracked ice/i,{q:'cracked',need:/\bcracked\b/}],
+  [/cosmos/i,{q:'cosmos',need:/\bcosmos\b/}],
+  [/non.?holo/i,{q:'(non,nonholo)',need:/\bnon ?holo\b/}],
+  [/calendar/i,{q:'calendar',need:/\bcalendar\b/}],
+];
+function specialRule(label){const r=SPECIAL_RULES.find(([re])=>re.test(label));if(r)return {...r[1],key:r[0].source};
+  // anything else: its most telling word must be in the title
+  const w=(String(label).toLowerCase().match(/[a-z]{4,}/g)||[]).filter(x=>!/^(exclusive|promo|promos|holo|holofoil|edition|cards?|products?|pokemon|workshop|some|with|from|this|that|version|stamp|stamped|thing)$/.test(x)).sort((a,b)=>b.length-a.length)[0];
+  return w?{q:w,need:new RegExp('\\b'+w+'\\b')}:{q:'',need:null}}
+// words that mean "special version" in a title: left out when you picked the plain set printing
+// championship and prerelease stamps also come in a Staff version (worth more): keep those apart
+const staffKind=sp=>!!sp&&!sp.staff&&/championship|pre.?release/i.test(sp.label)&&!/deck/i.test(sp.label);
+const SPECIALISH=/\b(championships?|nationals|regionals|build ?a ?bear|bab|prize pack|play!? ?(pokemon )?stamp|league promo|wcd|world championships?|professor program|trick or trade)\b/;
+async function addSpecials(c,twin){
+  if(!c||twin||c.lang!=='en')return;const by=await loadSpecials();if(card!==c)return;
+  const off=c.set&&c.set.cardCount&&c.set.cardCount.official,tot=c.set&&c.set.cardCount&&c.set.cardCount.total;
+  const hits=(by.get(specName(enName||c.name)+'|'+normNum(c.localId))||by.get(specName(c.name)+'|'+normNum(c.localId))||[]).filter(r=>{
+    const t=String(r[3]).split('/')[1];return !t||!/^\d+$/.test(t)||+t===+off||+t===+tot});
+  const have=new Set(prints.map(p=>String(p.pid||'')));let added=0;
+  for(const [pid,base,label,num] of hits){if(have.has(String(pid)))continue;have.add(String(pid));
+    prints.push({label:'★ '+label,special:{label,num,rule:specialRule(label),staff:/\bstaff\b/i.test(label)},type:'special',stamps:[],pid,tk:'',tcg:null});added++}
+  if(!added)return;
+  // the catalog sometimes lists a special version as a stamped printing ("tom roos Holofoil"): keep only the full one
+  const sps=prints.filter(p=>p.special).map(p=>p.special.label.toLowerCase());const cur=prints[pIdx];
+  const dup=p=>!p.special&&(p.stamps||[]).some(x=>!/1st|set.?logo/i.test(x)&&sps.some(l=>l.includes(x.toLowerCase())));
+  if(prints.some(dup)){const keep=prints.filter(p=>!dup(p));pIdx=Math.max(0,keep.indexOf(cur));if(dup(cur))pIdx=keep.findIndex(p=>p.special&&p.special.label.toLowerCase().includes(cur.stamps.find(x=>!/1st/i.test(x)).toLowerCase()));prints=keep;renderCard();}
+  else{renderPrintSelect();renderQuick()}
+  if(snapFor===c.id&&lastCard)detectSpecial(c)}
+function renderPrintSelect(){const opt=(p,i)=>`<option value="${i}">${esc(p.label)}</option>`;
+  const base=prints.map((p,i)=>[p,i]).filter(([p])=>!p.special),sp=prints.map((p,i)=>[p,i]).filter(([p])=>p.special);
+  $('#c-print').innerHTML=base.map(([p,i])=>opt(p,i)).join('')+(sp.length?`<optgroup label="Stamped / special versions">${sp.map(([p,i])=>opt(p,i)).join('')}</optgroup>`:'');$('#c-print').value=pIdx}
+function specialNote(){const sp=prints.map((p,i)=>[p,i]).filter(([p])=>p.special);if(!sp.length||card.custom||jpTwin||isEU())return '';const cur=prints[pIdx]||{};
+  return `<div class="note" style="margin:10px 0 0">${cur.special?'Special version: comps only count listings that say <b>'+esc(cur.special.label)+'</b>.'+(staffKind(cur.special)?' Staff copies are left out.':'')+' ':'Also made as a stamped or special version. Has yours got a stamp, a signature or a different border? Tap it: '}
+   <span class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${(cur.special?[[prints.find(p=>!p.special),prints.findIndex(p=>!p.special)],...sp.filter(([,i])=>i!==pIdx)]:sp).map(([p,i])=>`<button class="btn sm" data-sp="${i}">${p.special?esc(p.label):'Plain set version'}</button>`).join('')}</span>${specHint||''}</div>`}
+let specHint='';
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||!card)return;pIdx=+b.dataset.sp;specHint='';renderCard()});
+// read the artwork area of your snap for stamp words (BUILD-A-BEAR WORKSHOP, CHAMPIONSHIPS, STAFF, PRERELEASE…)
+async function detectSpecial(c){const snap=lastCard;if(!snap)return;
+  try{const w=await getWorker();const src=snap.canvas;let t='';
+    for(const bin of [true,false]){t+='\n'+await ocr(w,prep(src,.04,.06,.92,.52,1600,bin),'sparse');if(/workshop|bear|champ|onships|staff|release|league|prize/i.test(t))break}
+    if(card!==c||lastCard!==snap)return;const tl=t.toLowerCase().replace(/[^a-z!]+/g,' ');
+    const sp=prints.map((p,i)=>[p,i]).filter(([p])=>p.special);
+    const want=[[/workshop|build ?a ?bear|\bbear\b/,/build.?a.?bear/i],[/champ|onships|nationals?/,/championship/i],[/pre ?release|prere/,/pre.?release/i],[/league/,/league/i],[/prize|play ?pok/,/prize pack/i],[/professor/,/professor/i]];
+    let cands=[];for(const [seen,lab] of want)if(seen.test(tl)){cands=sp.filter(([p])=>lab.test(p.special.label));if(cands.length)break}
+    if(!cands.length)return;const staff=/\bstaff\b|\bstaf\b/.test(tl);const pick=cands.find(([p])=>p.special.staff===staff)||cands.find(([p])=>!p.special.staff);if(!pick)return;
+    if(pIdx!==0&&!prints[pIdx].special)return; // you already picked a printing yourself
+    pIdx=pick[1];specHint=`<div class="sub" style="margin-top:6px">Your photo shows a stamp, so this version is picked. Not right? Tap Plain set version.</div>`;renderCard()}catch{}}
 // Japanese sets before e-card (1996 base through Neo) print no card number; the catalog's number is only an index
 // Japanese → English Pokémon names (all 1,025), for Japanese cards the catalog gives no Pokédex number
 let JA_NAMES=null;async function jaToEn(n){try{if(!JA_NAMES)JA_NAMES=await getJSON('ja_names.json');}catch{return ''}
@@ -1291,6 +1362,7 @@ function ebayQuery(){
     const nn=deacc(native.name).replace(/[^A-Za-z0-9 .'-]/g,'').trim();if(nn&&nn.toLowerCase()!==nm.toLowerCase()&&!/\s/.test(nn)&&!/\s/.test(nm))parts[0]='('+nm+','+nn+')'}
   // reverse holos are also sold as "<set> stamp" / "stamped" / "rev holo": any of those words finds them
   if(p.type==='reverse')parts.push('(reverse,rev,stamp,stamped)');
+  if(p.special){if(p.special.rule.q)parts.push(p.special.rule.q);if(staffKind(p.special))parts.push('-staff')}
   if(p.stamps&&p.stamps.some(s=>/1st/i.test(s)))parts.push('1st edition');
   return parts.join(' ');
 }
@@ -1303,7 +1375,7 @@ function tcgSearchWords(){const nm=(enName||card.name).replace(/[δ★☆]/g,'')
   return promo?nm+' '+card.localId:nm+(card.set&&card.set.name?' '+card.set.name.replace(/^(Pok[eé]mon|EX|SV|SWSH|SM|XY|BW)\s*[:-]?\s*/i,'').trim():'')}
 // TCGplayer's name for the printing you picked ("Reverse Holofoil", "1st Edition Holofoil", "Normal"…).
 // Only sent when the card has more than one printing; the helper double-checks it against the printings TCGplayer lists.
-function tcgPrinting(){const p=prints[pIdx];if(!p||card.custom||jpTwin||prints.length<2)return '';
+function tcgPrinting(){const p=prints[pIdx];if(!p||card.custom||jpTwin||prints.length<2||p.special)return '';
   const fromKey=p.tk?String(p.tk).replace(/[-_]/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/(\d)(st)?\s*(edition)/i,'$1st Edition').replace(/\b[a-z]/g,x=>x.toUpperCase()).replace(/\s+/g,' ').trim():'';
   if(fromKey&&/holofoil|normal|edition|unlimited/i.test(fromKey))return fromKey;
   const first=(p.stamps||[]).some(s=>/1st/i.test(s));
@@ -1318,14 +1390,14 @@ function links(){
     tcg,
     ebaySold:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+ex)+'&_sacat=183454&LH_Sold=1&LH_Complete=1&_sop=13'+gf+'&ul_noapp=1#ul_noapp',
     ebayList:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+ex)+'&_sacat=183454&LH_BIN=1&_sop=15'+gf+'&ul_noapp=1#ul_noapp',
-    pc:'https://www.pricecharting.com/search-products?type=prices&q='+encodeURIComponent(q)
+    pc:'https://www.pricecharting.com/search-products?type=prices&q='+encodeURIComponent(p.special&&q===ebayQuery()?[(enName||card.name).replace(/[δ★☆]/g,'').trim(),card.localId,p.special.rule.pc?p.special.rule.pc(p.special.label):p.special.label.replace(/·/g,' ')].join(' ').replace(/\s+/g,' '):q)
   };
 }
 function renderCard(){
   const c=card;const off=c.set&&c.set.cardCount&&c.set.cardCount.official;
   $('#c-name').textContent=c.name+(c.lang==='ja'&&enName&&enName!==c.name?' ('+enName+')':'');
   $('#c-set').textContent=card.custom?['Added by you',card.localId,card.lang==='ja'?'Japanese':'English'].filter(Boolean).join(' · '):(jpTwin?'Japanese version of this art · English twin: ':'')+[c.set&&c.set.name,c.localId+(off&&/^\d+$/.test(c.localId)?'/'+off:''),c.rarity,(jpTwin?'':c.lang==='ja'?'Japanese':PLANG[plang]||'English')].filter(Boolean).join(' · ');
-  $('#c-print').innerHTML=prints.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('');$('#c-print').value=pIdx;
+  renderPrintSelect();
   { const f=$('#c-plang-f');f.hidden=!!(card.custom||card.lang==='ja');
     if(!f.hidden){$('#c-plang').innerHTML=Object.entries(PLANG).map(([k,v])=>`<option value="${k}">${v}${k==='ja'?' (same art, own number)':''}</option>`).join('');$('#c-plang').value=plang} }
   $$('#cond-seg button').forEach(b=>b.classList.toggle('on',b.dataset.c===cond));renderGradeBar();
@@ -1340,7 +1412,7 @@ function renderQuick(){
   if(card.custom){$('#c-quick').innerHTML='<p class="note" style="margin:10px 0 0">A card you added yourself. Read eBay comps below. <button class="btn sm" id="own-del" style="margin-left:6px">Remove this card</button></p>';$('#own-del').onclick=()=>{if(!confirm('Remove '+card.name+' from your saved cards?'))return;ls.set('own',ownAll().filter(x=>x.id!==card.id));ls.set('recent',ls.get('recent',[]).filter(x=>x.id!==card.id));show('scan')};return}
   if(jpTwin){$('#c-quick').innerHTML='<p class="note" style="margin:10px 0 0">Japanese card matched through its English twin (same artwork). Read Japanese eBay comps below, and put the number from your card (bottom right) in Search settings if it isn\'t there. Until it has a number, only eBay sales whose photo shows this artwork are counted.</p>';return}
   if(isEU()){$('#c-quick').innerHTML=`<p class="note" style="margin:10px 0 0">${PLANG[plang]} card: same set and number as the English one, but its comps are kept separate and only eBay sales that say ${PLANG[plang]} count. TCGplayer doesn't sell ${PLANG[plang]} cards, so the math uses eBay.${native.name&&native.name!==card.name?' Also matches titles that call it '+esc(native.name)+'.':''}</p>`;return}
-  $('#c-quick').innerHTML='';
+  $('#c-quick').innerHTML=specialNote();
 }
 function renderLinks(){
   const L=links();
@@ -1351,7 +1423,7 @@ function renderLinks(){
   const num=$('#c-num').value.trim();$('#searchset-sum').textContent=num?'· #'+num:'· no card number';
   if((jpTwin||card.custom)&&!num)$('#searchset').open=true;
 }
-$('#c-print').addEventListener('change',e=>{pIdx=+e.target.value;renderCard()});
+$('#c-print').addEventListener('change',e=>{pIdx=+e.target.value;specHint='';renderCard()});
 $('#c-plang').addEventListener('change',e=>setPlang(e.target.value));
 $('#c-q').addEventListener('change',()=>renderLinks());
 function renderGradeBar(){const g=psaG();
@@ -1447,7 +1519,7 @@ const condCode=t=>{t=(t||'').toUpperCase();if(/NEAR MINT|\bNM\b/.test(t))return'
 // no printing word at all ("LP", "NM Unlimited") is TCGplayer's plain/normal printing
 function rowType(t){t=String(t||'').toLowerCase();return /reverse/.test(t)?'reverse':/holo|foil/.test(t)?'holo':'normal'}
 function printOK(text){const t=String(text||'').toLowerCase();const rt=rowType(t);const p=prints[pIdx]||{};
-  if(prints.length<=1)return true;
+  if(prints.length<=1||p.special)return true;
   if(rt){const types=new Set(prints.map(x=>x.type));const want=p.type==='reverse'?'reverse':(types.has('holo')&&types.has('normal'))?p.type:'base';
     const got=rt==='reverse'?'reverse':want==='base'?'base':rt;if(got!==want)return false}
   const pf=(p.stamps||[]).some(x=>/1st/i.test(x));if(/1st|unlimited/.test(t)&&/1st/.test(t)!==pf)return false;return true}
@@ -1607,6 +1679,8 @@ const LANG_NAME={japan:'Japanese',jpn:'Japanese',jp:'Japanese',japanese:'Japanes
 let WHY='';const NO=w=>{WHY=w;return -1};
 const GRADED=/\b(psa|bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|graded|grade \d+|slab|slabbed|gem mint|gem mt|perfect subs?)\b/i;
 const BAD=/\b(psa|bgs|beckett|cgc|sgc|graded|slab|lot|lots|bundle|proxy|custom|orica|fake|replica|metal|digital|code card|sealed|booster|pack|packs|sleeves?|deck|decks|deck box|binder|playmat|tin|coins?|token|pin|figure|plush|jumbo|oversize|complete set|set of|fan ?art|fan made|fan promo|novelty|sticker|stickers|decal|magnet|key ?chain|case|display|insert|inserts|skin|poster|art print|acrylic|(gold|silver|black|rainbow) foil|choose your card|pick your card|you pick|pick your|choose your|complete your set|singles|master set|dealer|altered|see variations|variations|world championships?|championship decks?|wcd|signed|autograph|autographed|sketch)\b/i;
+// a special version picked: words that are normal for it (sealed BAB promo, World Championship deck, printed signature) aren't junk
+const specStrip=(title,sp)=>{let x=title.replace(/\b(sealed|promo)\b/gi,' ');if(sp.rule.allow)x=x.replace(sp.rule.allow,' ');return x};
 // set and subset names that contain a version word but are not a version of the card
 const SET_PHRASES=['vmax climax','vstar universe','gx ultra shiny','tag team gx','shiny star v','vmax rising','ex battle boost','v starter','vstar special','gx battle boost','vmax special','radiant collection','trainer gallery','galarian gallery','shiny vault','black star','wizards black star','lost origin','shining legends','shining fates','crystal guardians','legendary treasures','legendary collection','hidden legends','legends awakened','star birth','dark explorers','team rocket','dragon frontiers','delta species','legend maker','mega evolution','mega evolutions','pokemon prime','ex series','ex era','darkness ablaze'];
 function setPhraseRes(setName,num){const out=SET_PHRASES.slice();const sn=String(setName||'').toLowerCase().replace(/[-–:&]/g,' ').replace(/\s+/g,' ').trim();
@@ -1651,8 +1725,13 @@ function relevance(r,ctx){
     if(/\b(signed|autograph|autographed|auto|sketch|psa\s*\/?\s*dna)\b/.test(tl))return NO('signed or autographed slab');
     const gs=psaGrades(tl);if(gs.length&&!gs.includes(ctx.psa))return NO('PSA '+gs.find(x=>x!==ctx.psa)+', not PSA '+ctx.psa);
     if(/\bpsa\s*\d{1,2}(\.5)?\s*\(?\s*(oc|st|pd|of|mk|mc)\b/.test(tl))return NO('qualified grade (OC, ST, MK…)');
-    if(BAD.test(r.title.replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
-  else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(r.title))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
+    if(!ctx.sp&&SPECIALISH.test(t))return NO('stamped or special version');
+    if(ctx.sp&&ctx.sp.rule.need&&!ctx.sp.rule.need.test(t))return NO("doesn't say "+ctx.sp.label);
+    if(BAD.test((ctx.sp?specStrip(r.title,ctx.sp):r.title).replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
+  else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(ctx.sp?specStrip(r.title,ctx.sp):r.title))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
+  // special version picked: the title has to say so (and a Staff copy only counts for the Staff version)
+  if(ctx.sp){const tl=t.replace(/[^a-z0-9! ]+/g,' ');if(ctx.sp.rule.need&&!ctx.sp.rule.need.test(tl))return NO("doesn't say "+ctx.sp.label);if(staffKind(ctx.sp)&&/\bstaff\b/.test(tl))return NO('Staff version');if(ctx.sp.staff&&!/\bstaff\b/.test(tl))return NO('not the Staff version')}
+  else if(!ctx.psa&&SPECIALISH.test(t.replace(/[-–]/g,' ')))return NO('stamped or special version');
   // must name the card
   const named=ws=>ws.filter(w=>t.includes(w)||(ctx.alt&&deacc(t).includes(w))).length>=Math.ceil(ws.length*.75);
   if(ctx.words.length&&!named(ctx.words)&&!(ctx.altWords&&ctx.altWords.length&&named(ctx.altWords)))return NO("title doesn't name your card");
@@ -1670,7 +1749,7 @@ function relevance(r,ctx){
   if(ctx.exEra)tv=tv.replace(/(^|[^a-z0-9])ex (ruby|sapphire|sandstorm|dragon|team|hidden|fire ?red|leaf ?green|deoxys|emerald|unseen|delta|legend|holon|crystal|power|series|era|(?:19|20)\d\d)(?![a-z0-9])/g,' ');
   for(const re of ctx.setPhrases)tv=tv.replace(re,' ');
   for(const v of VARIANT)if(!ctx.nameTokens.has(v)&&new RegExp('(^|[^a-z0-9])'+v.replace('.','\\.')+'(?![a-z0-9])').test(tv))return NO('different version ('+v.toUpperCase()+')');
-  if(ctx.print.type!=='reverse'&&/\b(reverse|rev holo)\b/.test(t))return NO('reverse holo');
+  if(!ctx.sp&&ctx.print.type!=='reverse'&&/\b(reverse|rev holo)\b/.test(t))return NO('reverse holo');
   if(ctx.print.type==='holo'&&/\bnon[ -]?holo\b/.test(t))return NO('non-holo version');
   // reverse holo picked and the card also has a regular holo: "Holo" with no reverse/stamp word is the regular holo
   if(ctx.print.type==='reverse'&&ctx.hasHolo&&/\bholo(foil)?\b/.test(t)&&!/\b(reverse|rev|revs|stamp|stamped)\b/.test(t))return NO('regular holo, not the reverse');
@@ -1683,7 +1762,7 @@ function relevance(r,ctx){
   // stamped copies: for a reverse holo, "stamp"/"stamped" means the same card (e.g. "Kyogre Emerald Stamp");
   // for a regular print with no stamp of its own, a stamped copy is a different print (prerelease, staff, set stamp…)
   const stampy=/\b(stamp|stamped|prerelease|pre release|staff)\b/.test(t)&&!/\bno stamp\b/.test(t);
-  if(stampy&&ctx.print.type!=='reverse'&&!((ctx.print.stamps||[]).filter(x=>!/1st/i.test(x)).length))return NO('stamped copy (different print)');
+  if(stampy&&!ctx.sp&&ctx.print.type!=='reverse'&&!((ctx.print.stamps||[]).filter(x=>!/1st/i.test(x)).length))return NO('stamped copy (different print)');
   // (a Japanese card found through its English twin: the English printing can't say whether the Japanese one had a 1st Edition mark)
   if(!ctx.first&&!ctx.twin&&/\b1st\b|first edition/.test(t))return NO('1st edition');
   // wrong era: a year in the title far from when your card came out (e.g. "2021 … 25th Anniversary" for a 2008 card)
@@ -1744,7 +1823,8 @@ function filterEbayRun(items){
     num:wantNumber(),species:SPECIES_LC,setWords:[...new Set([...setName.split(/[^a-z0-9]+/),...natSet])].filter(w=>w.length>=4&&!/^(pokemon|japanese|black|star|promos?|series|collection)$/.test(w)),
     exEra:/^ex\d/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
-    yr:yearWindow(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
+    sp:(prints[pIdx]||{}).special||null,
+    yr:(()=>{const y=yearWindow();return y&&(prints[pIdx]||{}).special?{lo:y.lo,hi:y.hi+4}:y})(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
   const rel=r=>{WHY='';const s=relevance(r,ctx);return {r,s,why:WHY}};
   let scored=items.map(rel);
   // number typed without the set total (e.g. "008"): work out the total from the listings that are left.
