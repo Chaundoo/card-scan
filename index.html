@@ -1362,7 +1362,7 @@ function ebayQuery(){
     const nn=deacc(native.name).replace(/[^A-Za-z0-9 .'-]/g,'').trim();if(nn&&nn.toLowerCase()!==nm.toLowerCase()&&!/\s/.test(nn)&&!/\s/.test(nm))parts[0]='('+nm+','+nn+')'}
   // reverse holos are also sold as "<set> stamp" / "stamped" / "rev holo": any of those words finds them
   if(p.type==='reverse')parts.push('(reverse,rev,stamp,stamped)');
-  if(p.special){if(p.special.rule.q)parts.push(p.special.rule.q);if(staffKind(p.special))parts.push('-staff')}
+  if(p.special){if(p.special.rule.q&&!wideOn())parts.push(p.special.rule.q);if(staffKind(p.special))parts.push('-staff')}
   if(p.stamps&&p.stamps.some(s=>/1st/i.test(s)))parts.push('1st edition');
   return parts.join(' ');
 }
@@ -1504,7 +1504,7 @@ function mergeTcg(old,neu){
 }
 function gotLive(k,s,payload){
   const cur=liveStore.get(k)||liveLoad(k)||{};if(cur[s]&&cur[s].at===payload.at)return;
-  if(s==='tcg')payload=mergeTcg(cur[s],payload);
+  if(s==='tcg')payload=mergeTcg(cur[s],payload);else if(payload.wide==null)payload={...payload,wide:wideOn()};
   cur[s]=payload;liveStore.set(k,cur);liveSave(k,cur);
   if(s==='tcg'&&k===key()&&card&&card.lang==='ja'&&/[^\x00-\x7f]/.test(enName||card.name)&&payload.title){const t=payload.title.split(' - ')[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(t&&!/[^\x00-\x7f]/.test(t)){enName=t;$('#c-q').value=ebayQuery();renderLinks()}}
   if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;srcTab=s;renderSource(s);renderTabs();renderMath()}
@@ -1560,15 +1560,21 @@ document.addEventListener('click',e=>{const tr=e.target.closest('.ctable tr[data
 function ebayTable(d,s){
   const items=d.items||[];if(!items.length)return'<p class="note">No listings came through.</p>';
   const f=filterEbay(items),keep=f.set;
-  const ctl=r=>{const id=ovId(r),o=f.ov[id];if(keep.has(r))return o==='in'?`<div class="sub">Counted by you · <button class="lnk" data-ov="${esc(id)}">undo</button></div>`:`<button class="lnk sub" data-ov="${esc(id)}" data-v="out">Don't count</button>`;
+  const mb=new Set(f.maybe||[]);const ctl=r=>{const id=ovId(r),o=f.ov[id];if(keep.has(r))return o==='in'?`<div class="sub">Counted by you · <button class="lnk" data-ov="${esc(id)}">undo</button></div>`:`<button class="lnk sub" data-ov="${esc(id)}" data-v="out">Don't count</button>`;
+    if(mb.has(r))return `<div class="why" style="color:var(--gold-ink)">${esc(f.why.get(r)||'')}</div><button class="lnk" data-ov="${esc(id)}" data-v="in">＋ Count it</button>`;
     return `<div class="why">${esc(f.why.get(r)||'')}</div>${o==='out'?`<button class="lnk" data-ov="${esc(id)}">undo</button>`:`<button class="lnk" data-ov="${esc(id)}" data-v="in">＋ Count it</button>`}`};
   const row=r=>`<tr class="${keep.has(r)?'':'dim'}"><td>${r.img?`<img class="thumb" loading="lazy" src="${esc(r.img)}" alt="">`:''}</td><td><div class="ttl">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}</div>${r.bo?'<div class="sub" style="color:var(--gold-ink)">Best offer accepted: real price was lower</div>':''}${ctl(r)}</td>${s==='ebaySold'?`<td class="sub" style="white-space:nowrap">${esc(shortDate(r.date))}</td>`:''}<td class="r"><b>${money(r.price)}</b>${r.ship?`<div class="sub">+${money(r.ship)}</div>`:''}</td><td>${pinBtn(s,r)}</td></tr>`;
   const head=`<tr><th></th><th>Title</th>${s==='ebaySold'?'<th>Sold</th>':''}<th class="r">Price</th><th></th></tr>`;
-  const rest=items.filter(r=>!keep.has(r));
-  const vs=s==='ebaySold'&&f.list.length?`<div class="seg viewseg"><button class="on">List</button><button data-sw="open">▶ Slideshow</button></div>`:'';
+  const rest=items.filter(r=>!keep.has(r)&&!mb.has(r));
+  const sp=(prints[pIdx]||{}).special;
+  const mode=`<div class="seg viewseg" style="margin-bottom:6px"><button class="${wideOn()?'on':''}" data-ebw="1">Wide search</button><button class="${wideOn()?'':'on'}" data-ebw="0">Exact search</button></div>
+    <p class="note" style="margin:0 0 8px">${wideOn()?`Wide: also shows sales whose title doesn't say enough to be sure${sp?' (a '+esc(sp.label.split(' (')[0])+' card listed as a plain one)':''}. Not counted until you tap ＋ Count it.`:'Exact: only sales whose title clearly matches your card.'}${sp&&d.wide!=null&&d.wide!==wideOn()?' <b>Tap Read again to run this search.</b>':''}</p>`;
+  const maybeSec=mb.size?`<details open style="margin-top:8px"><summary style="color:var(--gold-ink)"><b>${mb.size} could be yours</b>: the title doesn't say, so check the photos${sp?' (card back, signature, stamp)':''}${s==='ebaySold'?' in the Slideshow':''}</summary><table class="t" style="margin-top:6px">${head}${[...mb].map(row).join('')}</table></details>`:'';
+  const vs=s==='ebaySold'&&(f.list.length||mb.size)?`<div class="seg viewseg"><button class="on">List</button><button data-sw="open">▶ Slideshow</button></div>`:'';
   const twinWarn=jpTwin&&!f.num&&s!=='ebayList'?`<p class="msg info" style="margin:0 0 8px">No card number yet, so the title alone can't tell this Japanese ${esc(enName||card.name)} from the others. ${items.some(r=>r.look!=null)?'Only sales whose photo shows your card\'s artwork are counted.':'Until the listing photos are checked against your card (needs the picture matcher from the Scan tab), these can include other Japanese '+esc(enName||card.name)+' cards.'} Typing the number from the bottom of your card (Search settings) makes it exact.</p>`:'';
-  return `${vs}${twinWarn}${f.num?(f.guessedTotal?`<p class="note" style="margin:0 0 8px">Matching ${esc(f.num.n)}/${esc(f.guessedTotal)} (set total worked out from the listings). If that's wrong, type the full number like 008/009 in Search settings below.</p>`:''):twinWarn?'':`<p class="msg info" style="margin:0 0 8px">Tip: put your card's number (like 008/009) in Search settings below so only that exact card counts.</p>`}
+  return `${mode}${vs}${twinWarn}${f.num?(f.guessedTotal?`<p class="note" style="margin:0 0 8px">Matching ${esc(f.num.n)}/${esc(f.guessedTotal)} (set total worked out from the listings). If that's wrong, type the full number like 008/009 in Search settings below.</p>`:''):twinWarn?'':`<p class="msg info" style="margin:0 0 8px">Tip: put your card's number (like 008/009) in Search settings below so only that exact card counts.</p>`}
     ${f.list.length?`<table class="t">${head}${f.list.map(row).join('')}</table>`:'<p class="note">None of these listings match your card closely enough. Check the card number above, or edit the eBay search words.</p>'}
+    ${maybeSec}
     ${rest.length?`<details style="margin-top:8px"><summary class="sub">${rest.length} other listing${rest.length===1?'':'s'} left out. Each one says why. Tap ＋ Count it if it really is your card</summary><table class="t" style="margin-top:6px">${head}${rest.map(row).join('')}</table></details>`:''}
     <p class="note">Only listings that match your card are counted. Tap ☆ to pin a sale you want to show a vendor. Your Count it / Don't count choices are kept for this card.</p>`;
 }
@@ -1581,7 +1587,7 @@ const photosOn=()=>!!document.documentElement.dataset.ccsPhotos;
 const swTot=r=>r.price+(r.ship||0);
 function swSorted(){const a=SW.list.slice();const t=r=>{const d=new Date(r.date);return isNaN(d)?0:+d};
   if(SW.order==='high')a.sort((x,y)=>swTot(y)-swTot(x));else if(SW.order==='low')a.sort((x,y)=>swTot(x)-swTot(y));else a.sort((x,y)=>t(y)-t(x));return a}
-function swOpen(){const d=live.ebaySold;if(!d||!d.items)return;SW.list=filterEbay(d.items).list;if(!SW.list.length)return;
+function swOpen(){const d=live.ebaySold;if(!d||!d.items)return;{const f=filterEbay(d.items);SW.list=[...f.list,...(f.maybe||[])]}if(!SW.list.length)return;
   $('#sw').hidden=false;document.documentElement.style.overflow='hidden';swSetClear(!!ls.get('swClear',false));swRender(0)}
 // clear display: hides the title, price and buttons so the whole card shows; tap the photo or the side button to switch
 function swSetClear(on){SW.clear=on;ls.set('swClear',on);$('#sw').classList.toggle('clear',on);$('#sw-clear').textContent=on?'☰':'⤢';$('#sw-clear-l').textContent=on?'Show info':'Clear';$('#sw-clear').setAttribute('aria-label',on?'Show info':'Clear display')}
@@ -1593,15 +1599,15 @@ const swHiLoaded=new Set();
 function swHi(img){const hi=img&&img.dataset.hi;if(!hi||img.dataset.done)return;img.dataset.done='1';
   if(swHiLoaded.has(hi)){img.src=hi;return}const t=new Image();t.decoding='async';t.onload=()=>{swHiLoaded.add(hi);img.src=hi};t.src=hi}
 function swImgTag(u,j,lo){return `<img alt="Photo ${j+1}" decoding="async" data-hi="${esc(u)}"${lo?` src="${esc(lo)}"`:''}>`}
-function swSlide(r,i){const imgs=swImgs(r);const f=SW.f||filterEbay(live.ebaySold.items);const out=!f.set.has(r);const id=ovId(r);
+function swSlide(r,i){const imgs=swImgs(r);const f=SW.f||filterEbay(live.ebaySold.items);const mbr=(f.maybe||[]).includes(r);const out=!f.set.has(r)&&!mbr;const id=ovId(r);
   return `<div class="sw-slide" data-i="${i}"><div class="sw-strip">${imgs.length?imgs.map((u,j)=>swImgTag(u,j,j===0?(swHiLoaded.has(u)?u:r.img||''):'')).join(''):'<div style="margin:auto;opacity:.6">No photo</div>'}</div>
    <div class="sw-dots">${imgs.length>1?imgs.map((_,j)=>`<i class="${j?'':'on'}"></i>`).join(''):''}</div>
    <div class="sw-msg" data-msg></div>
    ${imgs.length>1?'<button class="sw-nav l" data-nav="-1" aria-label="Previous photo">‹</button><button class="sw-nav r" data-nav="1" aria-label="Next photo">›</button>':''}
    <div class="sw-info"><div class="ttl">${esc(r.title)}</div>
-    <div><span class="pr">${money(swTot(r))}</span>${r.ship?`<span class="meta"> (${money(r.price)} + ${money(r.ship)} ship)</span>`:''}${r.bo?'<span class="sw-tag">Best offer: sold for less</span>':''}${out?'<span class="sw-tag out">Not counted</span>':''}</div>
+    <div><span class="pr">${money(swTot(r))}</span>${r.ship?`<span class="meta"> (${money(r.price)} + ${money(r.ship)} ship)</span>`:''}${r.bo?'<span class="sw-tag">Best offer: sold for less</span>':''}${out?'<span class="sw-tag out">Not counted</span>':''}${mbr?'<span class="sw-tag">Could be yours: check the photos</span>':''}</div>${mbr?`<div class="meta" style="color:var(--gold-ink)">${esc(f.why.get(r)||'')}</div>`:''}
     <div class="meta">${r.date?'Sold '+esc(shortDate(r.date)):''}${r.auction?' · auction':''} · ${i+1} of ${SW.list.length}</div>
-    <div class="acts">${r.url?swLink(r):''}<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>${pinBtn('ebaySold',r)}</div></div></div>`}
+    <div class="acts">${r.url?swLink(r):''}${mbr?`<button data-swov="${esc(id)}" data-v="in">＋ Count it</button>`:`<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>`}${pinBtn('ebaySold',r)}</div></div></div>`}
 function swWire(el){const st=el.querySelector('.sw-strip');if(!st||st.dataset.w)return;st.dataset.w='1';
   st.addEventListener('scroll',()=>{const k=Math.round(st.scrollLeft/st.clientWidth);el.querySelectorAll('.sw-dots i').forEach((d,j)=>d.classList.toggle('on',j===k));
     for(const c of [st.children[k],st.children[k+1],st.children[k+2]])if(c&&c.tagName==='IMG'){if(!c.src)c.src=c.dataset.hi;swHi(c)}},{passive:true})}
@@ -1685,6 +1691,11 @@ const OTHER_LANG=/(?:^|[^a-z])(japanese|japan|jpn|jp|korean|kor|chinese|chn|thai
 const OTHER_LANG_G=new RegExp(OTHER_LANG.source,'g');
 const LANG_NAME={japan:'Japanese',jpn:'Japanese',jp:'Japanese',japanese:'Japanese',korean:'Korean',kor:'Korean',chinese:'Chinese',chn:'Chinese',thai:'Thai',indonesian:'Indonesian',german:'German',deutsch:'German',deutsche:'German',ger:'German',deu:'German',italian:'Italian',italiano:'Italian',italiana:'Italian',ita:'Italian',french:'French','français':'French','francais':'French',francaise:'French',fr:'French',fra:'French',spanish:'Spanish','español':'Spanish',espanol:'Spanish',espanola:'Spanish',spa:'Spanish',esp:'Spanish',portuguese:'Portuguese','português':'Portuguese',portugues:'Portuguese',por:'Portuguese',dutch:'Dutch',nederlands:'Dutch',polish:'Polish',polski:'Polish',russian:'Russian'};
 let WHY='';const NO=w=>{WHY=w;return -1};
+// Wide (default) vs Exact eBay search. Wide also pulls sales whose title doesn't say enough to be sure
+// (a World Championships card listed as a plain holo, no card number…) and shows them as "Could be yours":
+// not counted, but there to check in the photos and count with one tap. Exact is the old tight filter.
+let MAYBE='';const wideOn=()=>ls.get('ebayWide',true)!==false;
+const MB=w=>{if(wideOn()){if(!MAYBE)MAYBE=w;return 0}return NO(w.split(':')[0])};
 const GRADED=/\b(psa|bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|graded|grade \d+|slab|slabbed|gem mint|gem mt|perfect subs?)\b/i;
 const BAD=/\b(psa|bgs|beckett|cgc|sgc|graded|slab|lot|lots|bundle|proxy|custom|orica|fake|replica|metal|digital|code card|sealed|booster|pack|packs|sleeves?|deck|decks|deck box|binder|playmat|tin|coins?|token|pin|figure|plush|jumbo|oversize|complete set|set of|fan ?art|fan made|fan promo|novelty|sticker|stickers|decal|magnet|key ?chain|case|display|insert|inserts|skin|poster|art print|acrylic|(gold|silver|black|rainbow) foil|choose your card|pick your card|you pick|pick your|choose your|complete your set|singles|master set|dealer|altered|see variations|variations|world championships?|championship decks?|wcd|signed|autograph|autographed|sketch)\b/i;
 // a special version picked: words that are normal for it (sealed BAB promo, World Championship deck, printed signature) aren't junk
@@ -1738,7 +1749,7 @@ function relevance(r,ctx){
     if(BAD.test((ctx.sp?specStrip(r.title,ctx.sp):r.title).replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
   else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(ctx.sp?specStrip(r.title,ctx.sp):r.title))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
   // special version picked: the title has to say so (and a Staff copy only counts for the Staff version)
-  if(ctx.sp){const tl=t.replace(/[^a-z0-9! ]+/g,' ');if(ctx.sp.rule.need&&!ctx.sp.rule.need.test(tl))return NO("doesn't say "+ctx.sp.label);if(staffKind(ctx.sp)&&/\bstaff\b/.test(tl))return NO('Staff version');if(ctx.sp.staff&&!/\bstaff\b/.test(tl))return NO('not the Staff version')}
+  if(ctx.sp){const tl=t.replace(/[^a-z0-9! ]+/g,' ');if(ctx.sp.rule.need&&!ctx.sp.rule.need.test(tl)&&MB("title doesn't say "+ctx.sp.label+': check the photos (card back, signature)')<0)return -1;if(staffKind(ctx.sp)&&/\bstaff\b/.test(tl))return NO('Staff version');if(ctx.sp.staff&&!/\bstaff\b/.test(tl))return NO('not the Staff version')}
   else if(!ctx.psa&&SPECIALISH.test(t.replace(/[-–]/g,' ')))return NO('stamped or special version');
   // must name the card
   const named=ws=>ws.filter(w=>t.includes(w)||(ctx.alt&&deacc(t).includes(w))).length>=Math.ceil(ws.length*.75);
@@ -1790,7 +1801,7 @@ function relevance(r,ctx){
   // other Pokémon named in the title: only allowed when the card number confirms it
   if(score<4&&ctx.otherRe&&ctx.otherRe.test(t))return NO('names another Pokémon');
   const setHits=ctx.setWords.filter(w=>t.includes(w)).length;score+=setHits*.5;
-  if(ctx.num&&!nums.length&&ctx.setWords.length&&!setHits)return NO('no number or set in title'); // no number and no set named: can't tell it's your card
+  if(ctx.num&&!nums.length&&ctx.setWords.length&&!setHits&&MB('no number or set in title: check the photos')<0)return -1; // no number and no set named: can't tell it's your card
   return score;
 }
 const OTHER_GRADER=/\b(bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|hga|gma|mnt grading|isa)\b/;
@@ -1802,6 +1813,10 @@ let SPECIES_LC=null;
 const ovId=r=>(r.title||'')+'|'+r.price+'|'+(r.date||'');
 function setOv(id,v){const a=ls.get('ebayov',{}),k=key();const o=a[k]||{};if(v)o[id]=v;else delete o[id];if(Object.keys(o).length)a[k]=o;else delete a[k];
   const ks=Object.keys(a);if(ks.length>80)delete a[ks[0]];ls.set('ebayov',a);fxVer++;renderSources();renderMath()}
+// Wide / Exact switch: the eBay search words change only for special versions, so only those need a new read
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ebw]');if(!b||!card)return;e.preventDefault();
+  const was=ebayQuery();ls.set('ebayWide',b.dataset.ebw==='1');fxVer++;if($('#c-q').value.trim()===was)$('#c-q').value=ebayQuery();
+  renderLinks();renderSources();renderMath()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ov]');if(!b)return;e.preventDefault();setOv(b.dataset.ov,b.dataset.v||null)});
 // Speed: filterEbay ran many times per screen (and once per slide in the slideshow), re-scoring every listing each time.
 // The result is now remembered per list and only redone when the card, its number, your Count it choices or photo checks change.
@@ -1810,13 +1825,13 @@ const OTHER_RE=new Map();
 function otherSpeciesRe(nameTokens){const sp=SPECIES_LC.filter(x=>!nameTokens.has(x));const k=sp.length+'|'+[...nameTokens].join(',');
   if(!OTHER_RE.has(k)){if(OTHER_RE.size>40)OTHER_RE.clear();OTHER_RE.set(k,sp.length?new RegExp('(^|[^a-z])(?:'+sp.join('|')+')(?![a-z])'):null)}return OTHER_RE.get(k)}
 function filterEbay(items){
-  if(!card)return {list:items,set:new Set(items),ranked:items};
+  if(!card)return {list:items,set:new Set(items),ranked:items,maybe:[]};
   const yw=yearWindow();
-  const sig=[key(),fxVer,plang,native.name,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
+  const sig=[key(),fxVer,wideOn(),plang,native.name,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
   const m=fxMemo.get(items);if(m&&m.sig===sig)return m.res;
   const res=filterEbayRun(items);fxMemo.set(items,{sig,res});return res}
 function filterEbayRun(items){
-  if(!card)return {list:items,set:new Set(items),ranked:items};
+  if(!card)return {list:items,set:new Set(items),ranked:items,maybe:[]};
   const name=(card.custom?card.name:(enName||card.name)).toLowerCase().replace(/[-–]/g,' ');
   const words=name.replace(/\b(with|the|of|japanese|promo)\b/g,' ').split(/[^a-z0-9'.δ]+/).filter(w=>w.length>=3);
   const nameTokens=new Set(name.split(/[^a-z0-9'.δ]+/).filter(Boolean));if(nameTokens.has('m'))nameTokens.add('mega');
@@ -1833,7 +1848,7 @@ function filterEbayRun(items){
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
     sp:(prints[pIdx]||{}).special||null,
     yr:(()=>{const y=yearWindow();return y&&(prints[pIdx]||{}).special?{lo:y.lo,hi:y.hi+4}:y})(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
-  const rel=r=>{WHY='';const s=relevance(r,ctx);return {r,s,why:WHY}};
+  const rel=r=>{WHY='';MAYBE='';const s=relevance(r,ctx);return {r,s,why:WHY,maybe:s>=0?MAYBE:''}};
   let scored=items.map(rel);
   // number typed without the set total (e.g. "008"): work out the total from the listings that are left.
   // Photo-matched listings decide first; otherwise the total most of the remaining number matches agree on.
@@ -1844,9 +1859,10 @@ function filterEbayRun(items){
     const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
     if(top.length&&top[0][1]>=2&&(top.length===1||top[0][1]>=top[1][1]*1.5)){guessedTotal=top[0][0];ctx.num={...ctx.num,t:guessedTotal};scored=items.map(rel)}}
   // once some listings show your exact number, drop the ones that name no number and no set (can't tell which card they are)
-  if(ctx.num&&scored.some(x=>x.s>=4))scored=scored.map(x=>x.s>=0&&x.s<1.5&&!titleNums(x.r.title).length&&!(x.r.look>=.6)?{...x,s:-1,why:'no number in title'}:x);
+  if(ctx.num&&scored.some(x=>x.s>=4))scored=scored.map(x=>x.s>=0&&x.s<1.5&&!titleNums(x.r.title).length&&!(x.r.look>=.6)?(wideOn()?{...x,maybe:x.maybe||'no number in title: check the photos'}:{...x,s:-1,why:'no number in title'}):x);
   const why=new Map();for(const x of scored)if(x.s<0)why.set(x.r,x.why||'not your card');
-  const lk=x=>x.r.look??(x.s>=4?.75:0);let ok=scored.filter(x=>x.s>=0).sort((a,b)=>lk(b)-lk(a)||b.s-a.s).map(x=>x.r);
+  const maybe=new Set();for(const x of scored)if(x.s>=0&&x.maybe){maybe.add(x.r);why.set(x.r,x.maybe)}
+  const lk=x=>x.r.look??(x.s>=4?.75:0);let ok=scored.filter(x=>x.s>=0&&!x.maybe).sort((a,b)=>lk(b)-lk(a)||b.s-a.s).map(x=>x.r);
   // photo check: only clearly different pictures are left out (hand photos with glare or a toploader still pass)
   const looks=ok.map(r=>r.look).filter(v=>v!=null);
   if(looks.length){const best=Math.max(...looks);const cut=Math.max(.36,Math.min(.48,best-.3));
@@ -1862,8 +1878,8 @@ function filterEbayRun(items){
     if(v>=lo&&v<=hi)return true;why.set(r,v<lo?'price far below the others: check the photos (fake, damaged or a different card?)':psaG()?'price far above the others: often a typo or a different card':'price far above the others: often graded or a typo');return false});
   // your own calls win: tap "Count it" / "Don't count" on a row
   const ov=ls.get('ebayov',{})[key()]||{};
-  for(const r of items){const o=ov[ovId(r)];if(o==='in'&&!ok.includes(r)){ok.push(r);why.delete(r)}else if(o==='out'&&ok.includes(r)){ok=ok.filter(x=>x!==r);why.set(r,'you left this one out')}}
-  return {list:ok,set:new Set(ok),num:ctx.num,guessedTotal,why,ov};
+  for(const r of items){const o=ov[ovId(r)];if(o==='in'&&!ok.includes(r)){ok.push(r);why.delete(r);maybe.delete(r)}else if(o==='out'&&maybe.has(r)){maybe.delete(r);why.set(r,'you left this one out')}else if(o==='out'&&ok.includes(r)){ok=ok.filter(x=>x!==r);why.set(r,'you left this one out')}}
+  return {list:ok,set:new Set(ok),maybe:[...maybe],num:ctx.num,guessedTotal,why,ov};
 }
 
 /* ---------- photo check of eBay listings against your snap ---------- */
