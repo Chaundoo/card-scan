@@ -1575,7 +1575,7 @@ function ebayTable(d,s){
 /* ---------- sold slideshow: swipe up/down between sales, left/right through each listing's photos ----------
    Photos beyond the first come from the listing page. The helper fetches them only for the sale on screen and the next one,
    one page at a time, and keeps them, so eBay isn't hammered and the read itself stays fast. */
-const SW={list:[],order:ls.get('swOrder','recent'),photos:new Map(),asked:new Set(),cur:0,err:'',obs:null};
+const SW={list:[],order:ls.get('swOrder','recent'),photos:new Map(),asked:new Set(),moved:new Set(),cur:0,err:'',obs:null};
 const hiImg=u=>String(u||'').replace(/\/thumbs\//,'/').replace(/s-l\d+(\.\w+)(\?.*)?$/,'s-l1600$1');
 const photosOn=()=>!!document.documentElement.dataset.ccsPhotos;
 const swTot=r=>r.price+(r.ship||0);
@@ -1601,7 +1601,7 @@ function swSlide(r,i){const imgs=swImgs(r);const f=SW.f||filterEbay(live.ebaySol
    <div class="sw-info"><div class="ttl">${esc(r.title)}</div>
     <div><span class="pr">${money(swTot(r))}</span>${r.ship?`<span class="meta"> (${money(r.price)} + ${money(r.ship)} ship)</span>`:''}${r.bo?'<span class="sw-tag">Best offer: sold for less</span>':''}${out?'<span class="sw-tag out">Not counted</span>':''}</div>
     <div class="meta">${r.date?'Sold '+esc(shortDate(r.date)):''}${r.auction?' · auction':''} · ${i+1} of ${SW.list.length}</div>
-    <div class="acts">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">Open on eBay</a>`:''}<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>${pinBtn('ebaySold',r)}</div></div></div>`}
+    <div class="acts">${r.url?swLink(r):''}<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>${pinBtn('ebaySold',r)}</div></div></div>`}
 function swWire(el){const st=el.querySelector('.sw-strip');if(!st||st.dataset.w)return;st.dataset.w='1';
   st.addEventListener('scroll',()=>{const k=Math.round(st.scrollLeft/st.clientWidth);el.querySelectorAll('.sw-dots i').forEach((d,j)=>d.classList.toggle('on',j===k));
     for(const c of [st.children[k],st.children[k+1],st.children[k+2]])if(c&&c.tagName==='IMG'){if(!c.src)c.src=c.dataset.hi;swHi(c)}},{passive:true})}
@@ -1630,10 +1630,11 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin)return;let d
   // photos only count if the listing's own main photo (the search thumbnail) is among them; otherwise they're another listing's
   const pidOf=u=>(String(u||'').match(/\/g\/([^/]+)\//)||[])[1];
   if(!d.error&&SW.sorted){const r0=(SW.list||[]).find(r=>r.url===d.url);const tid=r0&&pidOf(r0.img);if(tid&&!(d.imgs||[]).some(u=>pidOf(u)===tid))d={...d,error:'moved',imgs:[]}}
-  if(d.error){SW.err=d.error==='check'?'check':'';if(d.error!=='check')SW.photos.set(d.url,null)}else{SW.err='';SW.photos.set(d.url,(d.imgs||[]).slice(0,12))}
+  if(d.error){SW.err=d.error==='check'?'check':'';if(d.error!=='check')SW.photos.set(d.url,null);if(d.error==='moved'){(SW.moved=SW.moved||new Set()).add(d.url)}}else{SW.err='';SW.photos.set(d.url,(d.imgs||[]).slice(0,12))}
   if($('#sw').hidden||!SW.sorted)return;const i=SW.sorted.findIndex(r=>r.url===d.url);if(i<0)return;
   const el=$('#sw-feed').querySelector(`.sw-slide[data-i="${i}"]`);if(!el)return;
-  if(d.error){const m=el.querySelector('[data-msg]');if(m&&i===SW.cur)m.textContent=d.error==='check'?'eBay wants a human check. Tap Open on eBay, do the check there, then come back.':(d.error==='moved'?'eBay only shows this sale\'s main photo.':'Couldn\'t load more photos for this one. Showing the main photo.');return}
+  if(d.error==='moved'){const a=el.querySelector('[data-swlink]');const r1=SW.sorted[i];if(a&&r1)a.outerHTML=swLink(r1)}
+  if(d.error){const m=el.querySelector('[data-msg]');if(m&&i===SW.cur)m.textContent=d.error==='check'?'eBay wants a human check. Tap Open on eBay, do the check there, then come back.':(d.error==='moved'?'eBay took this sale\'s page down. Find this sale on eBay searches sold listings for it.':'Couldn\'t load more photos for this one. Showing the main photo.');return}
   // add the extra photos behind the one already showing (no reload, no flash)
   const imgs=(d.imgs||[]).slice(0,12);if(imgs.length<2)return;const st=el.querySelector('.sw-strip');const have=st.querySelectorAll('img').length;
   const pid=u=>(String(u).match(/\/g\/([^/]+)\//)||[])[1];const first=st.querySelector('img');
@@ -1654,7 +1655,14 @@ document.addEventListener('keydown',e=>{if($('#sw').hidden)return;const feed=$('
   if(e.key==='Escape')swClose();
   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();feed.scrollBy({top:(e.key==='ArrowDown'?1:-1)*feed.clientHeight,behavior:'smooth'})}
   else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const el=feed.querySelector(`.sw-slide[data-i="${SW.cur}"] .sw-strip`);if(el)el.scrollBy({left:(e.key==='ArrowRight'?1:-1)*el.clientWidth,behavior:'smooth'})}});
-const itemUrl=u=>/ebay\.com/.test(u)&&!/ul_noapp/.test(u)?u+(u.includes('?')?'&':'?')+'ul_noapp=1#ul_noapp':u;
+// eBay quietly redirects an ended/sold listing to a "similar" item still for sale (that's how every sold link
+// ended up on the same PSA 1 slab). nordt=true + orig_cvip=true make eBay show the real sold page instead.
+const ebayId=u=>(String(u||'').match(/ebay\.[a-z.]+\/itm\/(?:[^/?#]+\/)?(\d{9,})/)||[])[1]||'';
+const itemUrl=u=>{const id=ebayId(u);if(id)return 'https://www.ebay.com/itm/'+id+'?nordt=true&orig_cvip=true&ul_noapp=1#ul_noapp';
+  return /ebay\.com/.test(u)&&!/ul_noapp/.test(u)?u+(u.includes('?')?'&':'?')+'ul_noapp=1#ul_noapp':u};
+// fallback when eBay has deleted the sold page itself: search sold listings for that exact title, which still shows the sale
+const soldFind=r=>'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(String(r.title||'').replace(/[.…]+$/,'').slice(0,90))+'&_sacat=183454&LH_Sold=1&LH_Complete=1&_sop=13&ul_noapp=1#ul_noapp';
+const swLink=r=>SW.moved&&SW.moved.has(r.url)?`<a data-swlink href="${esc(soldFind(r))}" target="_blank" rel="noopener">Find this sale on eBay</a>`:`<a data-swlink href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">Open on eBay</a>`;
 /* ---------- pinned comps (kept until you unpin) ---------- */
 const pinCard=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+(isEU()?':'+plang:''):'';
 const pinId=(src,r)=>src+'|'+(r.url||'')+'|'+r.title+'|'+r.price+'|'+(r.date||'');
