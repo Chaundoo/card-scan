@@ -1202,12 +1202,12 @@ async function openCard(m){
     const c=await getJSON(API+m.lang+'/cards/'+encodeURIComponent(m.id));c.lang=m.lang;card=c;jpTwin=!!m.twin;if(!c.image&&m.image)c.image=m.image;
     enName=c.name;
     // the catalog drops LV.X from some names (Darkrai LV.X is just "Darkrai"); sellers always write it
-    if(/LV\.X/.test(c.rarity||'')&&!/LV\.?X/i.test(enName))enName+=' LV.X';
+    if((/LV\.X/.test(c.rarity||'')||/^level.?up$/i.test(c.stage||''))&&!/LV\.?X/i.test(enName))enName+=' LV.X';
     if(/prime/i.test(c.rarity||'')&&!/prime/i.test(enName))enName+=' Prime';
     let jaT='';if(m.lang==='ja'){jaT=await jaToEn(c.name);if(jaT)enName=jaT}
     if(m.lang==='ja'&&!jaT&&c.dexId&&c.dexId.length){try{const e=await getJSON(API+'en/cards?dexId=eq:'+c.dexId[0]+'&pagination:itemsPerPage=1');if(e[0]){const base=e[0].name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|V-UNION|δ|LV\.X|BREAK)$/,'');const suf=(c.name.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];enName=base+(suf?' '+suf:'')}}catch{}}
     prints=buildPrints(c);pIdx=0;cond='LP';initPlang(m);
-    addSpecials(c,!!m.twin);
+    addSpecials(c,!!m.twin);tcgFallback(c,!!m.twin);
     { const pid=!jpTwin&&c.lang!=='ja'?(prints.find(p=>p.pid)||{}).pid:null;const im=$('#c-art img');
       if(pid){if(im&&im.dataset.alts!=null)im.dataset.alts=[im.dataset.alts,...tcgImgUrls(pid,true)].filter(Boolean).join('|');
         else if(!im)$('#c-art').innerHTML=picTag({...c,lang:m.lang},true,pid)} }
@@ -1306,6 +1306,35 @@ async function addSpecials(c,twin){
   if(prints.some(dup)){const keep=prints.filter(p=>!dup(p));pIdx=Math.max(0,keep.indexOf(cur));if(dup(cur))pIdx=keep.findIndex(p=>p.special&&p.special.label.toLowerCase().includes(cur.stamps.find(x=>!/1st/i.test(x)).toLowerCase()));prints=keep;renderCard();}
   else{renderPrintSelect();renderQuick()}
   if(snapFor===c.id&&lastCard)detectSpecial(c)}
+/* ---------- TCGplayer link when the catalog has none ----------
+   TCGdex doesn't link every card to its TCGplayer page (Dialga LV.X DP17, Rayquaza ex δ 97/101…), and then the
+   site had to search. index/tcgp/ is a weekly copy of TCGplayer's English Pokémon list (scripts/build_specials.py),
+   split by the first two letters of the name, so the phone loads only a few KB. Match = name + number (+ set total),
+   ties broken by set name. Must match tkey() in build_specials.py. */
+const tcgKey=n=>deacc(String(n||'').split(' - ')[0].replace(/\(delta species\)|δ|\bdelta\b|\blv\.?\s?x\b|[★☆]|\s+star$/gi,' ').replace(/[(\[][^)\]]*[)\]]/g,' ').toLowerCase()).replace(/[^a-z0-9]/g,'');
+const TCGP={};let TCGP_G=null;
+const TCGP_SPECIAL=/league|championship|miscellaneous|deck exclusive|prize pack|alternate art|professor|trick or trade|countdown|player placement|best of/i;
+async function tcgFallback(c,twin){
+  if(!c||twin||c.lang!=='en'||c.custom||prints.some(p=>p.pid&&!p.special))return;
+  const k=tcgKey(c.name),sh=k.slice(0,2);if(k.length<2)return;
+  let rows,groups;
+  try{[rows,groups]=await Promise.all([TCGP[sh]||(TCGP[sh]=getJSON('index/tcgp/'+sh+'.json',2)),TCGP_G||(TCGP_G=getJSON('index/tcgp/groups.json',2))])}
+  catch{delete TCGP[sh];TCGP_G=null;return}
+  if(card!==c||prints.some(p=>p.pid&&!p.special))return;
+  const off=c.set&&c.set.cardCount&&c.set.cardCount.official,tot=c.set&&c.set.cardCount&&c.set.cardCount.total,n=normNum(c.localId);
+  const cand=(rows||[]).filter(([,name,num])=>{if(tcgKey(name)!==k)return false;const [a,b]=String(num).split('/');
+    return normNum(a)===n&&(!b||!/^\d+$/.test(b)||!off||+b===+off||+b===+tot)});
+  if(!cand.length)return;
+  const words=s=>new Set(deacc(String(s||'')).toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(w=>w.length>1&&!/^(ex|pokemon|the|and|promos?|black|star|set|series)$/.test(w)));
+  const mine=words(c.set&&c.set.name);
+  const score=r=>{const g=groups[r[3]]||'';let s=0;const gw=words(g);for(const w of mine)if(gw.has(w))s+=2;
+    if(!/[(\[]/.test(String(r[1]).replace(/\(delta species\)/gi,'')))s+=1;if(TCGP_SPECIAL.test(g))s-=3;return s};
+  const ranked=cand.map(r=>[r,score(r)]).sort((a,b)=>b[1]-a[1]);
+  if(ranked.length>1&&ranked[0][1]===ranked[1][1])return; // can't tell which one: keep the search
+  const pid=ranked[0][0][0];if(prints.some(p=>p.special&&String(p.pid)===String(pid)))return;
+  for(const p of prints)if(!p.special&&!p.pid){p.pid=pid;p.viaIndex=true}
+  if(DEBUG)console.log('tcgp match',c.id,ranked.map(([r,s])=>s+' '+r[1]+' '+r[2]+' '+groups[r[3]]));
+  renderQuick();renderLinks()}
 function renderPrintSelect(){const opt=(p,i)=>`<option value="${i}">${esc(p.label)}</option>`;
   const base=prints.map((p,i)=>[p,i]).filter(([p])=>!p.special),sp=prints.map((p,i)=>[p,i]).filter(([p])=>p.special);
   $('#c-print').innerHTML=base.map(([p,i])=>opt(p,i)).join('')+(sp.length?`<optgroup label="Stamped / special versions">${sp.map(([p,i])=>opt(p,i)).join('')}</optgroup>`:'');$('#c-print').value=pIdx}
@@ -1368,7 +1397,7 @@ function ebayQuery(){
 }
 // TCGplayer search doesn't understand eBay's (a,b) "or" groups: plain words only.
 // Promos are titled "Giratina - BW74" there, so name + promo number finds the exact card; other cards: name + set.
-function tcgSearchWords(){const nm=(enName||card.name).replace(/[δ★☆]/g,'').trim();const promo=/promo/i.test((card.set&&card.set.name)||'')||/p$/i.test((card.set&&card.set.id)||'');
+function tcgSearchWords(){const nm=(enName||card.name).replace(/[δ★☆]/g,'').replace(/\s*\bLV\.?\s?X\b/i,'').replace(/\s+/g,' ').trim();const promo=/promo/i.test((card.set&&card.set.name)||'')||/p$/i.test((card.set&&card.set.id)||'');
   // Japanese: TCGplayer titles read "Charizard ex - 201/165"; old sets with no printed number go by name only
   if(card.lang==='ja'){if(jaNoNum()||!/^\d+$/.test(card.localId||''))return nm;const off=card.set&&card.set.cardCount&&card.set.cardCount.official;
     return nm+' '+card.localId.padStart(3,'0')+(off?'/'+String(off).padStart(3,'0'):'')}
@@ -1380,12 +1409,16 @@ function tcgPrinting(){const p=prints[pIdx];if(!p||card.custom||jpTwin||prints.l
   if(fromKey&&/holofoil|normal|edition|unlimited/i.test(fromKey))return fromKey;
   const first=(p.stamps||[]).some(s=>/1st/i.test(s));
   return p.type==='reverse'?'Reverse Holofoil':p.type==='holo'?(first?'1st Edition Holofoil':'Holofoil'):(first?'1st Edition':'Normal')}
+// TCGplayer search address. Their old form (/search/pokemon/product?q=…) now reads "product" as a set filter
+// and finds nothing, so search all products and pick the Pokémon (or Pokémon Japan) product line instead.
+const tcgSearchUrl=(line,q)=>'https://www.tcgplayer.com/search/all/product?q='+encodeURIComponent(q).replace(/%20/g,'+')+'&productLineName='+line;
 function links(){
   const p=prints[pIdx]||{};const q=$('#c-q').value.trim()||ebayQuery();
   const g=psaG();const ex=g?' -bgs -beckett -cgc -sgc -lot':' -psa -bgs -cgc -sgc -graded -lot';
   // slabs: eBay's own Grade + Grader filters, so a PSA 9 whose title never says "PSA 9" still shows up
   const gf=g?'&Graded=Yes&Grade='+g+'&Professional%2520Grader=Professional%2520Sports%2520Authenticator%2520%2528PSA%2529':'&Graded=No';
-  const tcg=card.custom?'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(card.name):jpTwin?'https://www.tcgplayer.com/search/pokemon-japan/product?q='+encodeURIComponent(card.name+(lastRead.num&&/^\d+$/.test(lastRead.num)?' '+lastRead.num.padStart(3,'0'):'')):p.pid?'https://www.tcgplayer.com/product/'+p.pid+(card.lang==='ja'?'?Language=Japanese':'?Language=English')+(tcgPrinting()?'&Printing='+encodeURIComponent(tcgPrinting()).replace(/%20/g,'+'):''):'https://www.tcgplayer.com/search/'+(card.lang==='ja'?'pokemon-japan':'pokemon')+'/product?q='+encodeURIComponent(tcgSearchWords());
+  const line=card.lang==='ja'||jpTwin?'pokemon-japan':'pokemon';
+  const tcg=card.custom?tcgSearchUrl(line,card.name):jpTwin?tcgSearchUrl(line,card.name+(lastRead.num&&/^\d+$/.test(lastRead.num)?' '+lastRead.num.padStart(3,'0'):'')):p.pid?'https://www.tcgplayer.com/product/'+p.pid+(card.lang==='ja'?'?Language=Japanese':'?Language=English')+(tcgPrinting()?'&Printing='+encodeURIComponent(tcgPrinting()).replace(/%20/g,'+'):''):tcgSearchUrl(line,tcgSearchWords());
   return {
     tcg,
     ebaySold:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+ex)+'&_sacat=183454&LH_Sold=1&LH_Complete=1&_sop=13'+gf+'&ul_noapp=1#ul_noapp',

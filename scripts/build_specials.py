@@ -9,9 +9,14 @@ The data comes from tcgcsv.com (a free daily copy of TCGplayer's catalog and pri
 site can't read from a phone directly (no CORS), so a GitHub job saves the slice the site needs.
 
 Output: {"built": "...", "cards": [[productId, baseName, label, number], ...]}
+
+It also writes index/tcgp/: every English Pokémon single on TCGplayer, split into small files by the first two
+letters of the card name (index/tcgp/ra.json holds Rayquaza…), plus index/tcgp/groups.json (set names).
+The site uses them when the TCGdex catalog has no TCGplayer link for a card (Dialga LV.X DP17, Rayquaza ex δ 97/101),
+so it can open the right TCGplayer page instead of a search. Rows: [productId, name, number, groupId].
 No prices: the site reads live TCGplayer and eBay comps, and leaving them out keeps the file small on show data.
 """
-import json, re, time, os, requests
+import json, re, time, os, unicodedata, requests
 
 BASE = 'https://tcgcsv.com/tcgplayer/3/'
 KEEP = re.compile(r'league|championship|miscellaneous|deck exclusive|prize pack|alternate art|professor|trick or trade|'
@@ -61,9 +66,42 @@ def parse(name, group):
     return base, label
 
 
+def tkey(name):
+    """Card name -> lookup key. Must match tcgKey() in index.html."""
+    n = name.split(' - ')[0]
+    n = re.sub(r'\(delta species\)|δ|\bdelta\b|\blv\.?\s?x\b|[★☆]|\s+star$', ' ', n, flags=re.I)
+    n = re.sub(r'[(\[][^)\]]*[)\]]', ' ', n)
+    n = unicodedata.normalize('NFD', n.lower())
+    return re.sub(r'[^a-z0-9]', '', ''.join(ch for ch in n if not unicodedata.combining(ch)))
+
+
+def build_tcgp(groups):
+    """All English singles, sharded by name so the phone loads a few KB per card."""
+    shards, gmap = {}, {}
+    for g in groups:
+        prods = get(f"{g['groupId']}/products")
+        if not prods: continue
+        gmap[g['groupId']] = g['name']
+        for p in prods['results']:
+            num = next((e['value'] for e in p.get('extendedData') or [] if e.get('name') == 'Number'), None)
+            if not num: continue
+            k = tkey(p['name'])
+            if len(k) < 2: continue
+            shards.setdefault(k[:2], []).append([p['productId'], p['name'], num.strip(), g['groupId']])
+        time.sleep(0.2)
+    if len(shards) < 50: raise SystemExit('tcgp: too few products, keeping the old files')
+    os.makedirs('index/tcgp', exist_ok=True)
+    for f in os.listdir('index/tcgp'): os.remove(os.path.join('index/tcgp', f))
+    for k, rows in shards.items():
+        json.dump(rows, open(f'index/tcgp/{k}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(gmap, open('index/tcgp/groups.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    print('tcgp', sum(len(r) for r in shards.values()), 'cards in', len(shards), 'files')
+
+
 def main():
     groups = get('groups')
     if not groups: raise SystemExit('tcgcsv groups unavailable')
+    build_tcgp(groups['results'])
     keep = [g for g in groups['results'] if KEEP.search(g['name'])]
     print('groups', [g['name'] for g in keep])
     out = []
