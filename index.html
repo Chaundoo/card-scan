@@ -1501,12 +1501,13 @@ function renderSource(s){
   if(!d)body=`<p class="note">${esc(hintFor(s))}</p>`;
   else if(s==='tcg')body=tcgTable(d);
   else body=ebayTable(d,s);
-  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-read="${s}">${d?'↻ Read again':esc(SRC[s].btn)}</button><button class="btn" data-paste="${s}">Paste</button>
+  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-read="${s}">${d?'↻ Read again':esc(SRC[s].btn)}</button><button class="btn" data-paste="${s}">Paste</button>${s==='tcg'&&fastOn()?`<button class="btn" data-tab title="Open TCGplayer to pick the right card or version yourself">Pick on TCGplayer</button>`:''}
    <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · comps are kept on this phone for 24 hours':(s==='tcg'&&fastOn()?'Reads all five conditions in the background, no new tab.':'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}</span></div>
    <div class="paste" hidden><textarea rows="4" placeholder="On the ${s==='tcg'?'TCGplayer sales history':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-parse="${s}">Use pasted text</button></div></div>
    ${body}`;
   if(s!=='tcg'&&d&&d.items){const n=document.createElement('p');n.className='note';n.id='look-'+s;el.appendChild(n);setTimeout(()=>checkLooks(s),50)}
   el.querySelector('[data-read]').onclick=()=>readSource(s,url);
+  const tb=el.querySelector('.readbar [data-tab]');if(tb)tb.onclick=()=>readSource('tcg',links().tcg,true);
   el.querySelector('[data-paste]').onclick=()=>{const p=el.querySelector('.paste');p.hidden=!p.hidden};
   el.querySelector('[data-parse]').onclick=()=>{const t=el.querySelector('textarea').value;const r=s==='tcg'?parseTcgText(t):s==='ebaySold'?parseEbaySoldText(t):parseEbayListText(t);
     if(!r.sales&&!r.items||((r.sales||r.items).length===0&&!(r.listings||[]).length)){alert('Couldn\'t find prices in that text. Make sure you copied the whole page.');return}
