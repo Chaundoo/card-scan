@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.6.2
+// @version      1.7.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -15,6 +15,8 @@
 // @grant        GM_setValue
 // @grant        GM.xmlHttpRequest
 // @grant        GM_xmlhttpRequest
+// @connect      mpapi.tcgplayer.com
+// @connect      mp-search-api.tcgplayer.com
 // @connect      www.ebay.com
 // @connect      ebay.com
 // @run-at       document-idle
@@ -22,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.6.2';
+  const VER = '1.7.0';
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -30,6 +32,74 @@
   const num = s => { const m = String(s || '').replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? +m[0] : null; };
   const txt = el => (el && (el.innerText || el.textContent) || '').trim();
   const PENDING_MAX = 15 * 60e3, KEEP = 3 * 3600e3;
+  const gmx = (typeof GM !== 'undefined' && GM && GM.xmlHttpRequest) ? GM.xmlHttpRequest.bind(GM) : (typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest : null);
+
+  /* ---------- fast TCGplayer read (v1.7) ----------
+     TCGplayer's own page loads its sales history and listings from two small data feeds. Asking those feeds directly
+     gets every condition (NM, LP, MP, HP, DMG) at the same moment in about a second, instead of reloading the page
+     five times. If the feeds ever refuse, the old page-by-page read still runs. */
+  const API_CONDS = [[1, 'Near Mint'], [2, 'Lightly Played'], [3, 'Moderately Played'], [4, 'Heavily Played'], [5, 'Damaged']];
+  // http(method, url, body) -> parsed JSON. On tcgplayer.com the page's own fetch works (same site, your sign-in comes along);
+  // from Card Scan it goes through the userscript manager so no TCGplayer tab is needed at all.
+  const pageHttp = async (method, url, body) => {
+    const r = await fetch(url, { method, credentials: 'include', headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error('http' + r.status); return r.json();
+  };
+  const gmHttp = (method, url, body) => new Promise((res, rej) => gmx({
+    method, url, timeout: 15000, data: body ? JSON.stringify(body) : undefined,
+    headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+    onload: r => { if (r.status < 200 || r.status >= 300) return rej(new Error('http' + r.status)); try { res(JSON.parse(r.responseText)); } catch (e) { rej(new Error('not data')); } },
+    onerror: () => rej(new Error('network')), ontimeout: () => rej(new Error('timeout'))
+  }));
+  const shortDate = iso => { const d = new Date(iso); return isNaN(d) ? String(iso || '') : (d.getMonth() + 1) + '/' + d.getDate() + '/' + String(d.getFullYear()).slice(2); };
+  async function apiSales(http, pid, condId) {
+    const out = [];
+    // up to 4 pages of 25 per condition (TCGplayer may stop earlier when you're signed out)
+    for (let offset = 0, page = 0; page < 4; page++) {
+      const j = await http('POST', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/latestsales',
+        { conditions: condId ? [condId] : [], languages: [], variants: [], listingType: 'All', offset, limit: 25, time: Date.now() });
+      const rows = (j && j.data) || []; out.push(...rows);
+      if (!rows.length || !j.nextPage) break; offset += rows.length;
+    }
+    return out;
+  }
+  async function apiListings(http, pid, condName) {
+    const j = await http('POST', 'https://mp-search-api.tcgplayer.com/v1/product/' + pid + '/listings', {
+      filters: { term: { sellerStatus: 'Live', channelId: 0, condition: [condName] }, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
+      from: 0, size: 12, sort: { field: 'price+shipping', order: 'asc' }, context: { shippingCountry: 'US', cart: {} }, aggregations: ['listingType']
+    });
+    return ((j && j.results && j.results[0] && j.results[0].results) || []);
+  }
+  // Same shape the page reader sends, so Card Scan needs no new parsing: cond = "Lightly Played Holofoil", note = listing title.
+  async function fastTcg(http, pid, ptype) {
+    const t0 = Date.now();
+    const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+    const [all, ...rest] = await Promise.all([
+      settle(apiSales(http, pid, 0)),
+      ...API_CONDS.map(c => settle(apiSales(http, pid, c[0]))),
+      ...API_CONDS.map(c => settle(apiListings(http, pid, c[1]))),
+      settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints'))
+    ]);
+    const salesRes = [all, ...rest.slice(0, 5)], listRes = rest.slice(5, 10), pp = rest[10];
+    if (!salesRes.some(r => r.ok) && !listRes.some(r => r.ok)) throw (all.e || new Error('no data'));
+    const seen = new Set(), sales = [];
+    for (const r of salesRes) if (r.ok) for (const s of r.v) {
+      const k = [s.orderDate, s.condition, s.variant, s.purchasePrice, s.quantity, s.title].join('|'); if (seen.has(k)) continue; seen.add(k);
+      const note = [s.listingType && !/^(all|normal)$/i.test(s.listingType) ? String(s.listingType).replace(/([a-z])([A-Z])/g, '$1 $2') : '', s.title || ''].filter(Boolean).join(' – ');
+      sales.push({ date: shortDate(s.orderDate), cond: ((s.condition || '') + ' ' + (s.variant || '')).trim(), note, qty: s.quantity || 1, price: +s.purchasePrice || null, t: Date.parse(s.orderDate) || 0 });
+    }
+    sales.sort((a, b) => b.t - a.t); sales.forEach(s => delete s.t);
+    const listings = [];
+    for (const r of listRes) if (r.ok) for (const l of r.v) listings.push({ price: +l.price || null, ship: +(l.shippingPrice != null ? l.shippingPrice : l.sellerShippingPrice) || 0, cond: ((l.condition || '') + ' ' + (l.printing || '')).trim(), seller: l.sellerName || '' });
+    let market = null;
+    if (pp.ok && Array.isArray(pp.v) && pp.v.length) {
+      const want = ptype === 'normal' ? /normal/i : ptype ? /foil|holo/i : null;
+      const hit = (want && pp.v.find(x => want.test(x.printingType || ''))) || (pp.v.length === 1 ? pp.v[0] : null);
+      if (hit) market = hit.marketPrice != null ? +hit.marketPrice : null;
+    }
+    const conds = API_CONDS.map((c, i) => salesRes[i + 1].ok ? ['NM', 'LP', 'MP', 'HP', 'DMG'][i] : null).filter(Boolean);
+    return { market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, fast: true, ms: Date.now() - t0 };
+  }
 
   /* ---------- on the Card Scan site ---------- */
   if (location.host === 'chaundoo.github.io') {
@@ -46,9 +116,26 @@
         }
       }
     }
+    if (gmx) document.documentElement.dataset.ccsFast = '1';
     window.addEventListener('message', async e => {
       if (e.origin !== location.origin) return;
       const d = e.data || {};
+      if (d.ccs === 'fastTcg' && gmx && /^\d+$/.test(String(d.productId || ''))) {
+        // background read: no TCGplayer tab opens
+        try {
+          const out = await fastTcg(gmHttp, d.productId, d.ptype || '');
+          if (!out.sales.length && !out.listings.length) throw new Error('empty');
+          const all = await get('results', {});
+          for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
+          const payload = { ...out, at: Date.now(), via: 'helper', url: d.url || ('https://www.tcgplayer.com/product/' + d.productId) };
+          all[d.key + '|tcg'] = payload; await set('results', all); await set('rev', Date.now());
+          delivered[d.key + 'tcg'] = payload.at;
+          window.postMessage({ ccs: 'result', key: d.key, source: 'tcg', payload }, location.origin);
+        } catch (err) {
+          window.postMessage({ ccs: 'fastFail', key: d.key, error: String(err && err.message || err) }, location.origin);
+        }
+        return;
+      }
       if (d.ccs === 'pending') {
         await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', first: !!d.first, at: Date.now() });
       } else if (d.ccs === 'poll') {
@@ -67,7 +154,6 @@
 
     /* photos for the sold slideshow: Card Scan asks for one listing at a time (the one on screen and the next).
        One page at a time with a pause between, newest ask first, kept for 7 days, stops if eBay asks for a human check. */
-    const gmx = (typeof GM !== 'undefined' && GM && GM.xmlHttpRequest) ? GM.xmlHttpRequest.bind(GM) : (typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest : null);
     if (gmx) {
       document.documentElement.dataset.ccsPhotos = '1';
       const queue = []; let busy = false, pauseUntil = 0;
@@ -257,6 +343,25 @@
       await save({ ...out, conds: [condOf(here)] });
       return;
     }
+    // fast way: every condition at once from TCGplayer's own data feeds, no page reloads (Card Scan sorts out the printing)
+    if (pid && !sw) {
+      status('Reading all conditions at once…');
+      try {
+        const p = await get('pending_tcg', null);
+        const out = await fastTcg(pageHttp, pid, (p && p.ptype) || '');
+        if (out.sales.length || out.listings.length) {
+          await waitFor('h1', 4000);
+          const h1 = txt(document.querySelector('h1'));
+          const nm = (document.body.innerText || '').match(/Card Number[^:]*:\s*([A-Za-z-]*\d+(?:\s*\/\s*[A-Za-z-]*\d+)?)/i);
+          const hn = h1.match(/(?:^|\s-\s)([A-Za-z]{0,4}\d{1,3}\/[A-Za-z]{0,4}\d{1,3})(?:\s|$)/);
+          out.number = nm ? nm[1].replace(/\s/g, '') : (hn ? hn[1] : '');
+          out.title = h1; out.setName = h1.includes(' - ') ? h1.split(' - ').slice(1).join(' - ').replace(/\s*\([^)]*\)\s*$/, '') : '';
+          if (await save(out)) status('Read all 5 conditions in ' + (out.ms / 1000).toFixed(1) + 's (' + out.sales.length + ' sales) ✓ Sent to Card Scan');
+          return;
+        }
+      } catch (e) { /* fall through to the page-by-page read */ }
+      status('Quick read didn\'t work here, reading page by page…');
+    }
     // the normal page: make sure it shows the printing you picked, read it, then visit each condition
     if (await ensurePrinting(pid)) return;
     const pr = new URL(location.href).searchParams.get('Printing');
@@ -340,7 +445,7 @@
     if (isTcg) { const sw = await get('sweep', null); if (sw && sw.pid === pidHere()) { if (go) go.style.display = 'none'; await sleep(1500); run(); return; } }
     if (readFor === here) return; readFor = here;
     status('Linked to ' + (p.label || 'card') + '…');
-    await sleep(isTcg ? 2500 : 800);
+    await sleep(isTcg ? 300 : 800);
     if (location.pathname !== here) return; // moved on while waiting
     run();
   }

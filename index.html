@@ -639,13 +639,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.7.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.7.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.6.2">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.7.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -1502,7 +1502,7 @@ function renderSource(s){
   else if(s==='tcg')body=tcgTable(d);
   else body=ebayTable(d,s);
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-read="${s}">${d?'↻ Read again':esc(SRC[s].btn)}</button><button class="btn" data-paste="${s}">Paste</button>
-   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · comps are kept on this phone for 24 hours':'Opens the page in a new tab; the helper reads it and sends the numbers back here.'}</span></div>
+   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · comps are kept on this phone for 24 hours':(s==='tcg'&&fastOn()?'Reads all five conditions in the background, no new tab.':'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}</span></div>
    <div class="paste" hidden><textarea rows="4" placeholder="On the ${s==='tcg'?'TCGplayer sales history':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-parse="${s}">Use pasted text</button></div></div>
    ${body}`;
   if(s!=='tcg'&&d&&d.items){const n=document.createElement('p');n.className='note';n.id='look-'+s;el.appendChild(n);setTimeout(()=>checkLooks(s),50)}
@@ -1513,8 +1513,19 @@ function renderSource(s){
     gotLive(key(),s,{...r,at:Date.now(),via:'paste'})};
 }
 function timeAgo(t){const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' hr ago'}
-function readSource(s,url){
+// v1.7 helper: TCGplayer is read in the background (all five conditions at once, no new tab). If that fails, the
+// panel offers the old open-a-tab read. A tap is needed for that tab because phones block tabs opened without one.
+const fastOn=()=>!!document.documentElement.dataset.ccsFast;
+let fastWait=null;
+function readSource(s,url,forceTab){
   const p=prints[pIdx]||{};
+  if(s==='tcg'&&!forceTab&&fastOn()&&!(jpTwin||card.custom)&&p.pid&&/^\d+$/.test(String(p.pid))){
+    const k=key();fastWait={k,at:Date.now()};
+    const el=$('#src-tcg');const b=el&&el.querySelector('[data-read]');if(b){b.disabled=true;b.textContent='Reading all conditions…'}
+    window.postMessage({ccs:'fastTcg',key:k,productId:String(p.pid),ptype:tcgPrinting()?p.type:'',url},location.origin);
+    setTimeout(()=>{if(fastWait&&fastWait.k===k&&Date.now()-fastWait.at>=19e3)fastFailed(k,'timeout')},20e3);
+    return;
+  }
   if(helperOn())window.postMessage({ccs:'pending',key:key(),source:s,url,label:card.name+(jpTwin?' (Japanese)':' '+card.localId)+(psaG()?' PSA '+psaG():''),productId:(jpTwin||card.custom)?null:(p.pid||null),pick:s==='tcg'&&!/\/product\//.test(url),printing:s==='tcg'?tcgPrinting():'',ptype:s==='tcg'&&tcgPrinting()?(prints[pIdx]||{}).type:'',first:((prints[pIdx]||{}).stamps||[]).some(x=>/1st/i.test(x)),cond,num:(($('#c-num').value.trim().split('/')[0])||(jaNoNum()?'':card.localId)||'')},location.origin);
   else if(!sessionStorage.getItem('ccs.nohelper')){sessionStorage.setItem('ccs.nohelper','1');setTimeout(()=>alert('Helper not installed, so the page will just open. Copy the page and use Paste, or set up the helper on the Helper tab.'),50)}
   window.open(/ebay\.com/.test(url)?'go.html?u='+encodeURIComponent(url):url,'_blank','noopener');
@@ -1542,7 +1553,12 @@ function gotLive(k,s,payload){
   if(s==='tcg'&&k===key()&&card&&card.lang==='ja'&&/[^\x00-\x7f]/.test(enName||card.name)&&payload.title){const t=payload.title.split(' - ')[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(t&&!/[^\x00-\x7f]/.test(t)){enName=t;$('#c-q').value=ebayQuery();renderLinks()}}
   if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;srcTab=s;renderSource(s);renderTabs();renderMath()}
 }
-window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.ccs!=='result'||!d.payload)return;gotLive(d.key,d.source,d.payload)});
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.ccs!=='result'||!d.payload)return;if(d.source==='tcg'&&fastWait&&fastWait.k===d.key)fastWait=null;gotLive(d.key,d.source,d.payload)});
+function fastFailed(k,why){fastWait=null;if(k!==key())return;renderSource('tcg');const el=$('#src-tcg');if(!el)return;
+  const n=document.createElement('div');n.className='msg bad';n.style.marginTop='8px';
+  n.innerHTML=`Background read didn't work (${esc(why)}). <button class="btn sm dark" data-tab>Open TCGplayer &amp; read page by page</button>`;
+  el.querySelector('.readbar').after(n);n.querySelector('[data-tab]').onclick=()=>readSource('tcg',links().tcg,true)}
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='fastFail')fastFailed(d.key,d.error||'error')});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&helperOn()&&card)window.postMessage({ccs:'poll',key:key()},location.origin)});
 
 const condCode=t=>{t=(t||'').toUpperCase();if(/NEAR MINT|\bNM\b/.test(t))return'NM';if(/LIGHTLY|\bLP\b/.test(t))return'LP';if(/MODERATELY|\bMP\b/.test(t))return'MP';if(/HEAVILY|\bHP\b/.test(t))return'HP';if(/DAMAGED|\bDMG\b/.test(t))return'DMG';return''};
@@ -2156,7 +2172,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.6.2'?' <b>An update (v1.6.2) is available: reads only the printing you picked, and the site runs smoother.</b> <a href="chaundoo-scan-helper.user.js?v=1.6.2&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.6.2 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.7.0'?' <b>An update (v1.7.0) is available: TCGplayer reads all five conditions at once in the background (about a second, no new tab).</b> <a href="chaundoo-scan-helper.user.js?v=1.7.0&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.7.0 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
