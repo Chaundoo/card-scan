@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.7.0
+// @version      1.7.1
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -24,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.7.0';
+  const VER = '1.7.1';
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -78,9 +78,10 @@
       settle(apiSales(http, pid, 0)),
       ...API_CONDS.map(c => settle(apiSales(http, pid, c[0]))),
       ...API_CONDS.map(c => settle(apiListings(http, pid, c[1]))),
-      settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints'))
+      settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints')),
+      settle(http('GET', 'https://mp-search-api.tcgplayer.com/v2/product/' + pid + '/details'))
     ]);
-    const salesRes = [all, ...rest.slice(0, 5)], listRes = rest.slice(5, 10), pp = rest[10];
+    const salesRes = [all, ...rest.slice(0, 5)], listRes = rest.slice(5, 10), pp = rest[10], det = rest[11];
     if (!salesRes.some(r => r.ok) && !listRes.some(r => r.ok)) throw (all.e || new Error('no data'));
     const seen = new Set(), sales = [];
     for (const r of salesRes) if (r.ok) for (const s of r.v) {
@@ -98,7 +99,11 @@
       if (hit) market = hit.marketPrice != null ? +hit.marketPrice : null;
     }
     const conds = API_CONDS.map((c, i) => salesRes[i + 1].ok ? ['NM', 'LP', 'MP', 'HP', 'DMG'][i] : null).filter(Boolean);
-    return { market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, fast: true, ms: Date.now() - t0 };
+    // which product this was, so Card Scan can show the exact page and warn when it isn't your card
+    const dv = det.ok && det.v ? (det.v.results ? det.v.results[0] : det.v) || {} : {};
+    const ca = dv.customAttributes || {};
+    const info = { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', number: String(ca.number || dv.number || '').replace(/\s/g, '') };
+    return { ...info, market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, fast: true, ms: Date.now() - t0 };
   }
 
   /* ---------- on the Card Scan site ---------- */
@@ -127,7 +132,7 @@
           if (!out.sales.length && !out.listings.length) throw new Error('empty');
           const all = await get('results', {});
           for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
-          const payload = { ...out, at: Date.now(), via: 'helper', url: d.url || ('https://www.tcgplayer.com/product/' + d.productId) };
+          const payload = { ...out, at: Date.now(), via: 'helper', url: /\/product\/\d+/.test(d.url || '') ? d.url : ('https://www.tcgplayer.com/product/' + d.productId) };
           all[d.key + '|tcg'] = payload; await set('results', all); await set('rev', Date.now());
           delivered[d.key + 'tcg'] = payload.at;
           window.postMessage({ ccs: 'result', key: d.key, source: 'tcg', payload }, location.origin);
@@ -354,8 +359,8 @@
           const h1 = txt(document.querySelector('h1'));
           const nm = (document.body.innerText || '').match(/Card Number[^:]*:\s*([A-Za-z-]*\d+(?:\s*\/\s*[A-Za-z-]*\d+)?)/i);
           const hn = h1.match(/(?:^|\s-\s)([A-Za-z]{0,4}\d{1,3}\/[A-Za-z]{0,4}\d{1,3})(?:\s|$)/);
-          out.number = nm ? nm[1].replace(/\s/g, '') : (hn ? hn[1] : '');
-          out.title = h1; out.setName = h1.includes(' - ') ? h1.split(' - ').slice(1).join(' - ').replace(/\s*\([^)]*\)\s*$/, '') : '';
+          out.number = nm ? nm[1].replace(/\s/g, '') : (hn ? hn[1] : out.number);
+          out.title = h1 || out.title; out.setName = !h1.includes(' - ') ? out.setName : h1.split(' - ').slice(1).join(' - ').replace(/\s*\([^)]*\)\s*$/, '');
           if (await save(out)) status('Read all 5 conditions in ' + (out.ms / 1000).toFixed(1) + 's (' + out.sales.length + ' sales) ✓ Sent to Card Scan');
           return;
         }
