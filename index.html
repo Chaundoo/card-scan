@@ -543,7 +543,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <div id="pm-status"></div>
       <details class="manual" id="manual" style="margin-top:12px"><summary>Search by name or number</summary>
       <div class="row" style="margin-top:10px">
-        <label class="field"><span>Name (add the set or other details if you know them)</span><input id="f-name" placeholder="Plasma Storm Charizard" autocomplete="off"></label>
+        <label class="field"><span>Name (+ set or details if known)</span><input id="f-name" placeholder="Plasma Storm Charizard" autocomplete="off"></label>
         <label class="field" style="flex:0 1 110px"><span>Number</span><input id="f-num" placeholder="4" autocomplete="off" autocapitalize="characters"></label>
         <label class="field" style="flex:0 1 110px"><span id="f-total-lbl">Set total</span><input id="f-total" placeholder="102" autocomplete="off" autocapitalize="characters"></label>
       </div>
@@ -1206,7 +1206,7 @@ async function smartSearch(lang,raw,numIn,totalIn){
   const nameScore=c=>{if(!nm)return 0;const cn=normName(c.name);let s=score(c.name,q.name);
     if(!s&&core&&cn.includes(core))s=1;
     if(!s&&nm.length>=4){const sim=1-lev(cn.slice(0,nm.length+2),nm)/Math.max(nm.length,Math.min(cn.length,nm.length+2));if(sim>=.7)s=sim}
-    q.mods.forEach(w=>{if(cn.includes(normName(w)))s+=.6});return s};
+    if(s>0)q.mods.forEach(w=>{if(cn.includes(normName(w)))s+=.6});return s};
   const want=q.suffix?normName(q.suffix):'';
   let out=[...found.values()].map(c=>{const ns=nameScore(c);const off=c.set&&c.set.cardCount&&c.set.cardCount.official;const sid=c.id.slice(0,c.id.lastIndexOf('-'));const cn=normName(c.name);
     let r=ns*2;if(exactIds.has(sid))r+=5;else if(partIds.has(sid))r+=2.5;
