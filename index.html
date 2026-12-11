@@ -543,7 +543,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <div id="pm-status"></div>
       <details class="manual" id="manual" style="margin-top:12px"><summary>Search by name or number</summary>
       <div class="row" style="margin-top:10px">
-        <label class="field"><span>Name</span><input id="f-name" placeholder="Charizard" autocomplete="off"></label>
+        <label class="field"><span>Name (add the set or other details if you know them)</span><input id="f-name" placeholder="Plasma Storm Charizard" autocomplete="off"></label>
         <label class="field" style="flex:0 1 110px"><span>Number</span><input id="f-num" placeholder="4" autocomplete="off" autocapitalize="characters"></label>
         <label class="field" style="flex:0 1 110px"><span id="f-total-lbl">Set total</span><input id="f-total" placeholder="102" autocomplete="off" autocapitalize="characters"></label>
       </div>
@@ -551,7 +551,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
         <button class="btn dark" id="search-btn" style="flex:1">Find matches</button>
         <button class="btn" id="clear-btn">Clear</button>
       </div>
-      <p class="note" id="scan-hint">Number and set total come from the bottom of the card (like 4/102). Promos work too (SWSH050, SM60). Name alone also works.</p>
+      <p class="note" id="scan-hint">Don't know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, full art, promo. Small typos are OK. Number and set total (4/102) come from the bottom of the card.</p>
       </details>
       <div id="scan-msg"></div>
     </div>
@@ -703,8 +703,8 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)sh
 /* ---------- language ---------- */
 function setLang(l){S.lang=l;ls.set('settings',S);$$('#lang-seg button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
   $('#f-total-lbl').textContent=l==='ja'?'Set code or total':'Set total';
-  $('#f-total').placeholder=l==='ja'?'SV4a':'102';$('#f-num').placeholder=l==='ja'?'205':'4';$('#f-name').placeholder=l==='ja'?'optional':'Charizard';
-  $('#scan-hint').textContent=l==='ja'?'Japanese cards: the set code (like SV4a, S12a, SM8b) is printed bottom-left and the number (like 205/190) bottom-right. Set code + number is the surest match; you don\'t need to read the Japanese name.':'Number and set total come from the bottom of the card (like 4/102). Promos work too (SWSH050, SM60). Name alone also works.'}
+  $('#f-total').placeholder=l==='ja'?'SV4a':'102';$('#f-num').placeholder=l==='ja'?'205':'4';$('#f-name').placeholder=l==='ja'?'optional':'Plasma Storm Charizard';
+  $('#scan-hint').textContent=l==='ja'?'Japanese cards: the set code (like SV4a, S12a, SM8b) is printed bottom-left and the number (like 205/190) bottom-right. Set code + number is the surest match; you don\'t need to read the Japanese name.':'Don\'t know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, full art, promo. Small typos are OK. Number and set total (4/102) come from the bottom of the card.'}
 $('#lang-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLang(b.dataset.l)});
 setLang(S.lang);
 
@@ -1111,14 +1111,136 @@ async function search(lang,name,num,total){
   return out;
 }
 function score(cn,n){cn=normName(cn||'');n=normName(n||'');const b=n.replace(/(ex|gx|vmax|vstar|v|break)$/,'');if(!n)return 0;if(cn===n)return 3;if(cn.startsWith(n))return 2.5;if(cn===b)return 1.5;if(cn.startsWith(b)||cn.includes(n))return 1;return 0}
+/* ---------- smart name search (Scan tab "Search by name or number") ----------
+   The Name box takes loose words: "plasma storm charizard", "umbreon vmax evs", "dark charizard team rocket",
+   "charzard 4/102", "pikachu swsh promo". It pulls out the set (full name, part of it, or a common code like EVS),
+   a card number, version words (ex/GX/V/VMAX/LV.X/★/δ, secret/full art) and fixes small spelling slips in the name,
+   then ranks every card of that name with the closest set first. Cards from other sets still show after, in case the set was off. */
+const SET_ALIAS={bs:'Base Set',bs2:'Base Set 2',jun:'Jungle',fos:'Fossil',tr:'Team Rocket',lc:'Legendary Collection',
+  n1:'Neo Genesis',n2:'Neo Discovery',n3:'Neo Revelation',n4:'Neo Destiny',df:'Dragon Frontiers',hs:'HeartGold SoulSilver',ud:'Undaunted',ul:'Unleashed',cl:'Call of Legends',
+  nvi:'Noble Victories',nxd:'Next Destinies',dex:'Dark Explorers',drx:'Dragons Exalted',drv:'Dragon Vault',bcr:'Boundaries Crossed',pls:'Plasma Storm',plf:'Plasma Freeze',plb:'Plasma Blast',ltr:'Legendary Treasures',
+  flf:'Flashfire',ffi:'Furious Fists',phf:'Phantom Forces',prc:'Primal Clash',ros:'Roaring Skies',aor:'Ancient Origins',bkt:'BREAKthrough',bkp:'BREAKpoint',gen:'Generations',fco:'Fates Collide',sts:'Steam Siege',evo:'Evolutions',
+  sum:'Sun & Moon',gri:'Guardians Rising',bus:'Burning Shadows',sls:'Shining Legends',cin:'Crimson Invasion',upr:'Ultra Prism',fli:'Forbidden Light',ces:'Celestial Storm',drm:'Dragon Majesty',lot:'Lost Thunder',teu:'Team Up',unb:'Unbroken Bonds',unm:'Unified Minds',hif:'Hidden Fates',hf:'Hidden Fates',cec:'Cosmic Eclipse',
+  ssh:'Sword & Shield',rcl:'Rebel Clash',daa:'Darkness Ablaze',cpa:"Champion's Path",viv:'Vivid Voltage',shf:'Shining Fates',sf:'Shining Fates',bst:'Battle Styles',cre:'Chilling Reign',evs:'Evolving Skies',cel:'Celebrations',fst:'Fusion Strike',brs:'Brilliant Stars',asr:'Astral Radiance',pgo:'Pokémon GO',lor:'Lost Origin',sit:'Silver Tempest',crz:'Crown Zenith',
+  svi:'Scarlet & Violet',pal:'Paldea Evolved',obf:'Obsidian Flames',par:'Paradox Rift',paf:'Paldean Fates',tef:'Temporal Forces',twm:'Twilight Masquerade',sfa:'Shrouded Fable',scr:'Stellar Crown',ssp:'Surging Sparks',pre:'Prismatic Evolutions',jtg:'Journey Together',dri:'Destined Rivals',blk:'Black Bolt',wht:'White Flare'};
+const SET_STOP=new Set(['the','and','of','set','pokemon','tcg','expansion','series']);
+const SET_WEAK=new Set(['black','star','promo','promos','collection','trainer','kit','deck','box','mcdonalds','wizards','nintendo','theme','league','gallery','subset','classic','energy','ex']);
+const NAME_MODS=new Set(['dark','light','shining','radiant','mega','m','alolan','galarian','hisuian','paldean','team','rocket','rockets','aquas','magmas','blaines','brocks','mistys','erikas','surges','sabrinas','kogas','giovannis','ethans','lillies','cynthias','n','ns','hops','marnies','arvens','tera','origin','forme','primal','black','white','ultra','dawn','wings','mane','dusk','single','rapid','strike','ice','shadow','rider','galar','hisui','alola','paldea']);
+const FILLER=new Set(['card','cards','pokemon','holo','holofoil','reverse','rev','rh','foil','nonholo','non','rare','unlimited','1st','first','edition','ed','shadowless','english','eng','from','in','of','the','set','near','mint','nm','lp','mp','hp','dmg','psa','cgc','bgs','raw','version','print','printing','tcg','graded','ungraded','vintage','japanese','jp']);
+const SUFFIXES=[[/\bv[\s-]?max\b/,'VMAX'],[/\bv[\s-]?star\b/,'VSTAR'],[/\bv[\s-]?union\b/,'V-UNION'],[/\b(?:lv|level)[\s.]*x\b/,'LV.X'],[/\bgx\b/,'GX'],[/\bex\b/,'EX'],[/\bbreak\b/,'BREAK'],[/\bprime\b/,'Prime'],[/\blegend\b/,'LEGEND'],[/\bv\b/,'V']];
+const SPECIES_SET=new Set(SPECIES_N);
+function tokEq(q,s){if(q===s)return true;if(q.length>=4&&s.startsWith(q)&&q.length>=s.length-3)return true;if(s.length>=4&&q.startsWith(s)&&s.length>=q.length-1)return true;
+  const lim=s.length>=8?2:s.length>=5?1:0;return lim>0&&Math.abs(q.length-s.length)<=lim&&lev(q,s)<=lim}
+function parseQuery(raw,sets){
+  const info={fixed:null};let t=' '+deacc(raw).toLowerCase().replace(/[’`]/g,"'")+' ';
+  let num='',total='',secret=false,promo=false,star=false,delta=false,suffix='';
+  // card number: 4/102, 136 / 135, TG05/TG30, #4, SWSH050, SM60, SVP 085
+  let m=t.match(/#?\s*\b([a-z]{0,5}\d{1,4}[a-z]?)\s*\/\s*([a-z]{0,5}\d{1,4})\b/);if(m){num=m[1].toUpperCase();total=m[2].toUpperCase();t=t.replace(m[0],' ')}
+  if(!num&&(m=t.match(/\b(swsh|svp|sm|xy|bw|hgss|dp)\s?(\d{1,3})\b/))){num=(m[1]+m[2]).toUpperCase();promo=true;t=t.replace(m[0],' ')}
+  if(!num&&(m=t.match(/#\s*([a-z]{0,4}\d{1,4}[a-z]?)\b/))){num=m[1].toUpperCase();t=t.replace(m[0],' ')}
+  // version words
+  if(/(\bgold\s*star\b|★|☆)/.test(t)){star=true;t=t.replace(/\bgold\s*star\b|★|☆/g,' ')}
+  if(/\b(delta(\s*species)?|δ)/.test(t)){delta=true;t=t.replace(/\bdelta(\s*species)?\b|δ/g,' ')}
+  const sec=/\b(full\s*art|alt(ernate)?\s*art|secret(\s*rare)?|rainbow(\s*rare)?|gold(\s*rare)?|hyper(\s*rare)?|special\s*illustration(\s*rare)?|illustration\s*rare|sir|fa|aa)\b/g;
+  if(sec.test(t)){secret=true;t=t.replace(sec,' ')}
+  if(/\b(black\s*star\s*)?promos?\b/.test(t)){promo=true;t=t.replace(/\b(black\s*star\s*)?promos?\b/g,' ')}
+  for(const [re,s] of SUFFIXES)if(re.test(t)){suffix=s;t=t.replace(re,' ');break}
+  t=t.replace(/[-–]/g,' ');
+  let toks=t.split(/[^a-z0-9'&.]+/).map(x=>x.replace(/^[.']+|[.']+$/g,'')).filter(Boolean);
+  const used=new Array(toks.length).fill(false);const nt=toks.map(normName);
+  // set: every word of a set's name found in the query (small typos ok); longest wins
+  let exact=[],best=0;
+  nt.forEach((x,i)=>{const a=SET_ALIAS[x];if(!a)return;const s=sets.find(z=>normName(z.name)===normName(a));if(s){exact=[s];best=99;used[i]=true}});
+  if(!exact.length){
+    for(const s of sets){const st=deacc(s.name).toLowerCase().split(/[^a-z0-9'&]+/).map(normName).filter(w=>w&&!SET_STOP.has(w));if(!st.length)continue;
+      const took=[];let ok=true;
+      for(const w of st){const j=nt.findIndex((q,k)=>!took.includes(k)&&q&&!/'s$/.test(toks[k])&&tokEq(q,w));if(j<0){ok=false;break}took.push(j)}
+      if(!ok)continue;const sc=took.reduce((a,k)=>a+nt[k].length,0)+took.length*10;
+      if(sc>best){best=sc;exact=[{s,took}]}else if(sc===best)exact.push({s,took})}
+    if(exact.length){const took=exact[0].took;
+      // a set named after a Pokémon (Deoxys, Arceus…) only counts as the set if another name is left over
+      const left=nt.filter((q,k)=>!took.includes(k)&&q&&!FILLER.has(q)&&!/^\d+$/.test(q));
+      if(took.every(k=>SPECIES_SET.has(nt[k]))&&!left.length)exact=[];
+      else{took.forEach(k=>used[k]=true);exact=exact.map(e=>e.s)}}
+  }
+  // part of a set's name ("plasma charizard"): a weaker hint
+  let partial=[];
+  if(!exact.length){let pb=0;
+    for(const s of sets){const st=deacc(s.name).toLowerCase().split(/[^a-z0-9'&]+/).map(normName).filter(w=>w.length>=4&&!SET_STOP.has(w)&&!SET_WEAK.has(w));
+      const hit=new Set();st.forEach(w=>nt.forEach((q,k)=>{if(!used[k]&&q.length>=4&&!SPECIES_SET.has(q)&&!NAME_MODS.has(q)&&!FILLER.has(q)&&tokEq(q,w))hit.add(k)}));
+      if(!hit.size)continue;const sc=hit.size;if(sc>pb){pb=sc;partial=[{s,hit}]}else if(sc===pb)partial.push({s,hit})}
+    if(partial.length>8)partial=[];
+    partial.forEach(p=>p.hit.forEach(k=>used[k]=true));partial=partial.map(p=>p.s)}
+  // a lone leftover number is the card number
+  toks.forEach((x,i)=>{if(!used[i]&&!num&&/^\d{1,3}[a-z]?$/.test(x)){num=x.toUpperCase();used[i]=true}});
+  // name: find the Pokémon (fixing small typos), keep words like Dark / Alolan / Team Rocket's in front of it
+  const rest=toks.map((x,i)=>({x,n:nt[i],i})).filter(o=>!used[o.i]&&o.n&&!FILLER.has(o.n));
+  let species='',sp=null;
+  for(let i=0;i<rest.length;i++)for(const len of [2,1]){if(i+len>rest.length)continue;const cn=rest.slice(i,i+len).map(o=>o.n).join('');if(cn.length<3)continue;
+    for(let k=0;k<SPECIES_N.length;k++){const sn=SPECIES_N[k];if(Math.abs(sn.length-cn.length)>2)continue;const sim=1-lev(cn,sn)/Math.max(sn.length,cn.length);
+      const need=sn.length<=4?1:sn.length<=6?.8:.75;if(sim>=need&&(!sp||sim>sp.sim||(sim===sp.sim&&len>sp.len)))sp={k,sim,at:i,len}}}
+  let mods=[],name='';
+  if(sp){species=SPECIES[sp.k];if(sp.sim<1)info.fixed=species;
+    mods=rest.filter((o,j)=>(j<sp.at||j>=sp.at+sp.len)&&(NAME_MODS.has(o.n)||/'s$/.test(o.x))).map(o=>o.x);
+    name=[...mods,species].join(' ')}
+  else name=rest.map(o=>o.x).join(' ');
+  return {name,core:species||name,mods,species,suffix,num,total,exact,partial,secret,promo,star,delta,info};
+}
+async function smartSearch(lang,raw,numIn,totalIn){
+  const sets=await getSets(lang);const setById=Object.fromEntries(sets.map(s=>[s.id,s]));
+  if(lang!=='en'){ // Japanese names/sets are in Japanese: just pull a typed number out of the Name box
+    const m=raw.match(/\b([a-z]{0,5}\d{1,4}[a-z]?)\s*\/\s*([a-z0-9]{1,5})\b/i);
+    const name=m?raw.replace(m[0],' ').trim():raw;return {out:await search(lang,name,numIn||(m?m[1]:''),totalIn||(m?m[2]:'')),q:null}}
+  const q=parseQuery(raw,sets);const num=numIn||q.num,total=totalIn||q.total;
+  const found=new Map();const add=(c,s)=>{if(c&&c.id&&!found.has(c.id))found.set(c.id,{...c,set:s||c.set||setById[c.id.slice(0,c.id.lastIndexOf('-'))]})};
+  const jobs=[];
+  if(q.core)jobs.push(getJSON(API+'en/cards?name='+encodeURIComponent(q.core)).then(l=>l.forEach(c=>add(c))).catch(()=>{}));
+  // the set itself: catches trainers / odd names the name lookup misses, and lists the set when no name was typed
+  for(const s of (q.exact.length?q.exact:q.name?[]:q.partial).slice(0,3))jobs.push(getJSON(API+'en/sets/'+encodeURIComponent(s.id)).then(d=>(d.cards||[]).forEach(c=>add(c,setById[s.id]||d))).catch(()=>{}));
+  if(num&&(total||/^[A-Z]/.test(num)))jobs.push(search(lang,'',num,total).then(l=>l.forEach(c=>{if(!found.has(c.id))found.set(c.id,{id:c.id,name:c.name,localId:c.localId,image:c.image,set:setById[c.id.slice(0,c.id.lastIndexOf('-'))]||{name:c.setName,cardCount:{official:c.official}}})})).catch(()=>{}));
+  await Promise.all(jobs);
+  // nothing by that name (a typo we couldn't fix): try the first letters and let the ranking sort it out
+  if(!found.size&&q.core&&normName(q.core).length>=5){try{(await getJSON(API+'en/cards?name='+encodeURIComponent(q.core.slice(0,4)))).slice(0,400).forEach(c=>add(c))}catch{}}
+  const exactIds=new Set(q.exact.map(s=>s.id)),partIds=new Set(q.partial.map(s=>s.id));
+  const nm=normName(q.name),core=normName(q.core);
+  const nameScore=c=>{if(!nm)return 0;const cn=normName(c.name);let s=score(c.name,q.name);
+    if(!s&&core&&cn.includes(core))s=1;
+    if(!s&&nm.length>=4){const sim=1-lev(cn.slice(0,nm.length+2),nm)/Math.max(nm.length,Math.min(cn.length,nm.length+2));if(sim>=.7)s=sim}
+    q.mods.forEach(w=>{if(cn.includes(normName(w)))s+=.6});return s};
+  const want=q.suffix?normName(q.suffix):'';
+  let out=[...found.values()].map(c=>{const ns=nameScore(c);const off=c.set&&c.set.cardCount&&c.set.cardCount.official;const sid=c.id.slice(0,c.id.lastIndexOf('-'));const cn=normName(c.name);
+    let r=ns*2;if(exactIds.has(sid))r+=5;else if(partIds.has(sid))r+=2.5;
+    if(num&&normNum(c.localId)===normNum(num))r+=3;if(total&&off&&String(off)===String(+total||total))r+=1;
+    if(want){if(cn.endsWith(want)||(want==='ex'&&/-ex$|\sex$/i.test(c.name)))r+=1.5;else r-=1.5}
+    if(q.secret&&off&&/^\d+$/.test(c.localId)&&+c.localId>off)r+=1.5;
+    if(q.promo&&/promo/i.test((c.set&&c.set.name)||''))r+=2;
+    if(q.star&&/★|star/i.test(c.name))r+=1.5;if(q.delta&&/δ|delta/i.test(c.name))r+=1.5;
+    return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid)}});
+  if(nm&&out.some(c=>c._ns>0))out=out.filter(c=>c._ns>0);
+  out.sort((a,b)=>b._r-a._r);
+  if(!nm&&q.exact.length&&!num)out.sort((a,b)=>(parseInt(a.localId)||9999)-(parseInt(b.localId)||9999));
+  return {out:out.slice(0,150),q:{...q,num,total}};
+}
+function smartNote(q,out){
+  if(!q)return '';const bits=[];
+  if(q.name)bits.push(q.info.fixed?q.name+' (spelling fixed)':q.name);
+  if(q.suffix)bits.push(q.suffix);
+  if(q.exact.length)bits.push('set: '+q.exact.map(s=>s.name).join(' or '));else if(q.partial.length)bits.push('set like: '+q.partial.slice(0,3).map(s=>s.name).join(', ')+(q.partial.length>3?'…':''));
+  if(q.num)bits.push('#'+q.num+(q.total?'/'+q.total:''));
+  if(q.secret)bits.push('secret / full art');if(q.promo)bits.push('promo');if(q.star)bits.push('★');if(q.delta)bits.push('δ');
+  let s='Searched for '+bits.join(' · ')+'.';
+  if(q.exact.length&&q.name&&out.length&&!out[0]._set)s+=' No '+q.name+' found in '+q.exact[0].name+', so these are the closest from other sets.';
+  return s;
+}
 async function doSearch(){scanMatches=false;
   const name=$('#f-name').value.trim(),num=$('#f-num').value.trim(),total=$('#f-total').value.trim();
   if(!name&&!num){msg('#scan-msg','Snap a card or type a name or number.','bad');return}
   const btn=$('#search-btn');btn.disabled=true;btn.textContent='Searching…';
   try{
-    const out=await search(S.lang,name,num,total);
+    const {out,q}=name?await smartSearch(S.lang,name,num,total):{out:await search(S.lang,name,num,total),q:null};
     renderMatches(out);
-    if(!out.length)msg('#scan-msg','No matches. Check the number/total, try just the name, or switch English/Japanese.','bad');
+    if(!out.length)msg('#scan-msg','No matches. Check the spelling or number, try fewer words, or switch English/Japanese.','bad');
+    else if(q&&(q.exact.length||q.partial.length||q.info.fixed||(q.num&&!num)||q.suffix&&q.name!==name))msg('#scan-msg',smartNote(q,out),'info');
   }catch(e){msg('#scan-msg','Search failed ('+e.message+'). Check your connection.','bad')}
   finally{btn.disabled=false;btn.textContent='Find matches'}
 }
