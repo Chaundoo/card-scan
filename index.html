@@ -1131,15 +1131,39 @@ const SUFFIXES=[[/\bv[\s-]?max\b/,'VMAX'],[/\bv[\s-]?star\b/,'VSTAR'],[/\bv[\s-]
 const SPECIES_SET=new Set(SPECIES_N);
 function tokEq(q,s){if(q===s)return true;if(q.length>=4&&s.startsWith(q)&&q.length>=s.length-3)return true;if(s.length>=4&&q.startsWith(s)&&s.length>=q.length-1)return true;
   const lim=s.length>=8?2:s.length>=5?1:0;return lim>0&&Math.abs(q.length-s.length)<=lim&&lev(q,s)<=lim}
+// special versions typed in the search ("world championship", "worlds 2007", "staff prerelease", "bab"…) → which labels in index/specials.json they mean
+const SPECIAL_WORDS=[
+  [/\b(world\s*champ\w*(\s*decks?)?|worlds?\s*(champ\w*\s*)?(decks?)?|wcd|championship\s*decks?)\b/,/world championships/i,'World Championships deck'],
+  [/\bnationals?(\s*champ\w*)?\b|\bnational\s*champ\w*/,/national championship/i,'National Championships'],
+  [/\bregionals?(\s*champ\w*)?\b|\bregional\s*champ\w*/,/regional championship/i,'Regional Championships'],
+  [/\b(states?|provinces?|territory)\s*champ\w*|\bstates\b/,/(state|province|territory) championship/i,'State Championships'],
+  [/\b(city|cities)\s*champ\w*|\bcities\b/,/city championship/i,'City Championships'],
+  [/\bchamp(ionship)?s?(\s*stamp(ed)?)?\b/,/championship/i,'Championship stamp'],
+  [/\b(build\s*a\s*bear|bab)\b/,/build.?a.?bear/i,'Build-a-Bear'],
+  [/\bpre\s*-?\s*release\b/,/pre.?release/i,'Prerelease'],
+  [/\b(prize\s*pack|play!?\s*(pokemon\s*)?stamp(ed)?|play\s*pokemon)\b/,/prize pack/i,'Prize Pack (Play! stamp)'],
+  [/\bleague(\s*promo)?\b/,/league/i,'League'],
+  [/\bprofessor\s*program\b/,/professor/i,'Professor Program'],
+  [/\b(trick\s*or\s*trade|halloween|pumpkin)\b/,/trick or trade/i,'Trick or Trade'],
+  [/\bcosmos(\s*holo)?\b/,/cosmos/i,'Cosmos Holo'],
+  [/\bcracked\s*ice(\s*holo)?\b/,/cracked ice/i,'Cracked Ice Holo'],
+  [/\b(holiday|countdown|advent)?\s*calendar\b/,/calendar/i,'Calendar'],
+  [/\bdeck\s*exclusive\b/,/deck exclusive/i,'Deck exclusive'],
+  [/\bstamp(ed)?\b/,/championship|pre.?release|league|prize|staff|stamp|professor|build.?a.?bear/i,'Stamped'],
+];
 function parseQuery(raw,sets){
   const info={fixed:null};let t=' '+deacc(raw).toLowerCase().replace(/[’`]/g,"'")+' ';
-  let num='',total='',secret=false,promo=false,star=false,delta=false,suffix='';
+  let num='',total='',secret=false,promo=false,star=false,delta=false,suffix='',special=null,staff=false,year='';
+  for(const [re,lab,nice] of SPECIAL_WORDS){const m=t.match(re);if(m){special={test:lab,nice};t=t.replace(re,' ');break}}
+  if(/\bstaff\b/.test(t)){staff=true;t=t.replace(/\bstaff\b/g,' ');if(!special)special={test:/staff|championship|pre.?release/i,nice:'Staff stamp'}}
+  if(special){const y=t.match(/\b(199\d|20[0-3]\d)\b/);if(y){year=y[1];t=t.replace(y[0],' ')}}
   // card number: 4/102, 136 / 135, TG05/TG30, #4, SWSH050, SM60, SVP 085
   let m=t.match(/#?\s*\b([a-z]{0,5}\d{1,4}[a-z]?)\s*\/\s*([a-z]{0,5}\d{1,4})\b/);if(m){num=m[1].toUpperCase();total=m[2].toUpperCase();t=t.replace(m[0],' ')}
   if(!num&&(m=t.match(/\b(swsh|svp|sm|xy|bw|hgss|dp)\s?(\d{1,3})\b/))){num=(m[1]+m[2]).toUpperCase();promo=true;t=t.replace(m[0],' ')}
   if(!num&&(m=t.match(/#\s*([a-z]{0,4}\d{1,4}[a-z]?)\b/))){num=m[1].toUpperCase();t=t.replace(m[0],' ')}
   // version words
-  if(/(\bgold\s*star\b|★|☆)/.test(t)){star=true;t=t.replace(/\bgold\s*star\b|★|☆/g,' ')}
+  if(/\bblack\s*star\b/.test(t)){promo=true;t=t.replace(/\bblack\s*star(\s*promos?)?\b/g,' ')}
+  if(/(\bgold\s*stars?\b|\bgoldstars?\b|\bstar\b|★|☆)/.test(t)){star=true;t=t.replace(/\bgold\s*stars?\b|\bgoldstars?\b|\bstar\b|★|☆/g,' ')}
   if(/\b(delta(\s*species)?|δ)/.test(t)){delta=true;t=t.replace(/\bdelta(\s*species)?\b|δ/g,' ')}
   const sec=/\b(full\s*art|alt(ernate)?\s*art|secret(\s*rare)?|rainbow(\s*rare)?|gold(\s*rare)?|hyper(\s*rare)?|special\s*illustration(\s*rare)?|illustration\s*rare|sir|fa|aa)\b/g;
   if(sec.test(t)){secret=true;t=t.replace(sec,' ')}
@@ -1154,7 +1178,7 @@ function parseQuery(raw,sets){
   if(!exact.length){
     for(const s of sets){const st=deacc(s.name).toLowerCase().split(/[^a-z0-9'&]+/).map(normName).filter(w=>w&&!SET_STOP.has(w));if(!st.length)continue;
       const took=[];let ok=true;
-      for(const w of st){const j=nt.findIndex((q,k)=>!took.includes(k)&&q&&!/'s$/.test(toks[k])&&tokEq(q,w));if(j<0){ok=false;break}took.push(j)}
+      for(const w of st){const j=nt.findIndex((q,k)=>!took.includes(k)&&q&&(!/'s$/.test(toks[k])||q===w)&&tokEq(q,w));if(j<0){ok=false;break}took.push(j)}
       if(!ok)continue;const sc=took.reduce((a,k)=>a+nt[k].length,0)+took.length*10;
       if(sc>best){best=sc;exact=[{s,took}]}else if(sc===best)exact.push({s,took})}
     if(exact.length){const took=exact[0].took;
@@ -1184,7 +1208,8 @@ function parseQuery(raw,sets){
     mods=rest.filter((o,j)=>(j<sp.at||j>=sp.at+sp.len)&&(NAME_MODS.has(o.n)||/'s$/.test(o.x))).map(o=>o.x);
     name=[...mods,species].join(' ')}
   else name=rest.map(o=>o.x).join(' ');
-  return {name,core:species||name,mods,species,suffix,num,total,exact,partial,secret,promo,star,delta,info};
+  const extra=sp?rest.filter((o,j)=>(j<sp.at||j>=sp.at+sp.len)&&!NAME_MODS.has(o.n)&&!/'s$/.test(o.x)&&o.n.length>=3).map(o=>o.n):[];
+  return {name,core:species||name,mods,species,suffix,num,total,exact,partial,secret,promo,star,delta,special,staff,year,extra,info};
 }
 async function smartSearch(lang,raw,numIn,totalIn){
   const sets=await getSets(lang);const setById=Object.fromEntries(sets.map(s=>[s.id,s]));
@@ -1201,6 +1226,12 @@ async function smartSearch(lang,raw,numIn,totalIn){
   await Promise.all(jobs);
   // nothing by that name (a typo we couldn't fix): try the first letters and let the ranking sort it out
   if(!found.size&&q.core&&normName(q.core).length>=5){try{(await getJSON(API+'en/cards?name='+encodeURIComponent(q.core.slice(0,4)))).slice(0,400).forEach(c=>add(c))}catch{}}
+  // special versions: which catalog cards (name + number) have a version matching the typed words
+  let spBy=null;if(q.special)spBy=await loadSpecials();
+  const spFor=c=>{if(!spBy)return null;const off=c.set&&c.set.cardCount&&c.set.cardCount.official,tot=c.set&&c.set.cardCount&&c.set.cardCount.total;
+    const recs=(spBy.get(specName(c.name)+'|'+normNum(c.localId))||[]).filter(r=>{const t=String(r[3]).split('/')[1];return(!t||!/^\d+$/.test(t)||+t===+off||+t===+tot)&&q.special.test.test(r[2])});
+    if(!recs.length)return null;const sc=r=>(q.year&&r[2].includes(q.year)?2:0)+(q.staff===/\bstaff\b/i.test(r[2])?1:0)+q.extra.filter(w=>normName(r[2]).includes(w)).length*2;
+    recs.sort((a,b)=>sc(b)-sc(a));return {label:recs[0][2],n:recs.length,pts:sc(recs[0])}};
   const exactIds=new Set(q.exact.map(s=>s.id)),partIds=new Set(q.partial.map(s=>s.id));
   const nm=normName(q.name),core=normName(q.core);
   const nameScore=c=>{if(!nm)return 0;const cn=normName(c.name);let s=score(c.name,q.name);
@@ -1214,8 +1245,9 @@ async function smartSearch(lang,raw,numIn,totalIn){
     if(want){if(cn.endsWith(want)||(want==='ex'&&/-ex$|\sex$/i.test(c.name)))r+=1.5;else r-=1.5}
     if(q.secret&&off&&/^\d+$/.test(c.localId)&&+c.localId>off)r+=1.5;
     if(q.promo&&/promo/i.test((c.set&&c.set.name)||''))r+=2;
-    if(q.star&&/★|star/i.test(c.name))r+=1.5;if(q.delta&&/δ|delta/i.test(c.name))r+=1.5;
-    return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid)}});
+    if(q.star){if(/[★☆]|\bstar$/i.test(c.name))r+=4;else r-=1}if(q.delta&&/δ|delta/i.test(c.name))r+=1.5;
+    const sp=spFor(c);if(sp)r+=6+sp.pts;
+    return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid),spLabel:sp?sp.label+(sp.n>1?' (+'+(sp.n-1)+' more)':''):'',spPick:sp?sp.label:''}});
   if(nm&&out.some(c=>c._ns>0))out=out.filter(c=>c._ns>0);
   out.sort((a,b)=>b._r-a._r);
   if(!nm&&q.exact.length&&!num)out.sort((a,b)=>(parseInt(a.localId)||9999)-(parseInt(b.localId)||9999));
@@ -1227,9 +1259,12 @@ function smartNote(q,out){
   if(q.suffix)bits.push(q.suffix);
   if(q.exact.length)bits.push('set: '+q.exact.map(s=>s.name).join(' or '));else if(q.partial.length)bits.push('set like: '+q.partial.slice(0,3).map(s=>s.name).join(', ')+(q.partial.length>3?'…':''));
   if(q.num)bits.push('#'+q.num+(q.total?'/'+q.total:''));
-  if(q.secret)bits.push('secret / full art');if(q.promo)bits.push('promo');if(q.star)bits.push('★');if(q.delta)bits.push('δ');
+  if(q.secret)bits.push('secret / full art');if(q.promo)bits.push('promo');if(q.star)bits.push('gold star ★');if(q.delta)bits.push('δ');
+  if(q.special)bits.push((q.staff&&!/staff/i.test(q.special.nice)?'Staff ':'')+q.special.nice+(q.year?' '+q.year:''));
   let s='Searched for '+bits.join(' · ')+'.';
   if(q.exact.length&&q.name&&out.length&&!out[0]._set)s+=' No '+q.name+' found in '+q.exact[0].name+', so these are the closest from other sets.';
+  if(q.special&&out.length){const k=out.filter(c=>c.spLabel).length;s+=k?' '+k+' card'+(k===1?' has':'s have')+' that version (gold tag); tapping one picks it on the Card page.':' No '+q.special.nice+' version of '+(q.name||'that')+' on file, so these are the regular ones.'}
+  if(q.star&&out.length&&!/[★☆]|\bstar$/i.test(out[0].name))s+=' No gold star '+(q.name||'card')+' found.';
   return s;
 }
 async function doSearch(){scanMatches=false;
@@ -1240,7 +1275,7 @@ async function doSearch(){scanMatches=false;
     const {out,q}=name?await smartSearch(S.lang,name,num,total):{out:await search(S.lang,name,num,total),q:null};
     renderMatches(out);
     if(!out.length)msg('#scan-msg','No matches. Check the spelling or number, try fewer words, or switch English/Japanese.','bad');
-    else if(q&&(q.exact.length||q.partial.length||q.info.fixed||(q.num&&!num)||q.suffix&&q.name!==name))msg('#scan-msg',smartNote(q,out),'info');
+    else if(q&&(q.exact.length||q.partial.length||q.info.fixed||(q.num&&!num)||q.special||q.star||q.suffix&&q.name!==name))msg('#scan-msg',smartNote(q,out),'info');
   }catch(e){msg('#scan-msg','Search failed ('+e.message+'). Check your connection.','bad')}
   finally{btn.disabled=false;btn.textContent='Find matches'}
 }
@@ -1251,11 +1286,11 @@ let matches=[],matchesShown=0;
 function renderMatches(list,title,keep){
   if(!keep)matchesShown=0;matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
   const shown=matchesShown||12;
-  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
+  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.spLabel?`<span class="pill slp">★ ${esc(c.spLabel)}</span>`:''}${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
   if(list.length>shown)$('#matches').insertAdjacentHTML('beforeend',`<button class="btn ghost" id="matches-more" style="grid-column:1/-1">Show ${Math.min(12,list.length-shown)} more (${list.length-shown} left · pictures load only when shown, to save data)</button>`);
   if(list.length)$('#matches-wrap').scrollIntoView({behavior:'smooth',block:'start'});
 }
-$('#matches').addEventListener('click',e=>{if(e.target.id==='matches-more'){matchesShown=(matchesShown||12)+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];snapFor=scanMatches?m.id:null;openCard(m)}});
+$('#matches').addEventListener('click',e=>{if(e.target.id==='matches-more'){matchesShown=(matchesShown||12)+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];PICK_SP=m.spPick?{id:m.id,label:m.spPick}:null;snapFor=scanMatches?m.id:null;openCard(m)}});
 
 /* ---------- card ---------- */
 let lastMV=null,card=null,prints=[],pIdx=0,cond='LP',live={},enName='',lastRead={},jpTwin=false;
@@ -1427,6 +1462,8 @@ async function addSpecials(c,twin){
   const dup=p=>!p.special&&(p.stamps||[]).some(x=>!/1st|set.?logo/i.test(x)&&sps.some(l=>l.includes(x.toLowerCase())));
   if(prints.some(dup)){const keep=prints.filter(p=>!dup(p));pIdx=Math.max(0,keep.indexOf(cur));if(dup(cur))pIdx=keep.findIndex(p=>p.special&&p.special.label.toLowerCase().includes(cur.stamps.find(x=>!/1st/i.test(x)).toLowerCase()));prints=keep;renderCard();}
   else{renderPrintSelect();renderQuick()}
+  if(PICK_SP&&PICK_SP.id===c.id){const i=prints.findIndex(p=>p.special&&p.special.label===PICK_SP.label);PICK_SP=null;
+    if(i>=0&&(pIdx===0||!prints[pIdx].special)){pIdx=i;specHint='<div class="sub" style="margin-top:6px">Picked the version from your search. Not right? Tap Plain set version.</div>';renderCard();return}}
   if(snapFor===c.id&&lastCard)detectSpecial(c)}
 /* ---------- TCGplayer link when the catalog has none ----------
    TCGdex doesn't link every card to its TCGplayer page (Dialga LV.X DP17, Rayquaza ex δ 97/101…), and then the
@@ -1463,7 +1500,7 @@ function renderPrintSelect(){const opt=(p,i)=>`<option value="${i}">${esc(p.labe
 function specialNote(){const sp=prints.map((p,i)=>[p,i]).filter(([p])=>p.special);if(!sp.length||card.custom||jpTwin||isEU())return '';const cur=prints[pIdx]||{};
   return `<div class="note" style="margin:10px 0 0">${cur.special?'Special version: comps only count listings that say <b>'+esc(cur.special.label)+'</b>.'+(staffKind(cur.special)?' Staff copies are left out.':'')+' ':'Also made as a stamped or special version. Has yours got a stamp, a signature or a different border? Tap it: '}
    <span class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${(cur.special?[[prints.find(p=>!p.special),prints.findIndex(p=>!p.special)],...sp.filter(([,i])=>i!==pIdx)]:sp).map(([p,i])=>`<button class="btn sm" data-sp="${i}">${p.special?esc(p.label):'Plain set version'}</button>`).join('')}</span>${specHint||''}</div>`}
-let specHint='';
+let specHint='',PICK_SP=null;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||!card)return;pIdx=+b.dataset.sp;specHint='';renderCard()});
 // read the artwork area of your snap for stamp words (BUILD-A-BEAR WORKSHOP, CHAMPIONSHIPS, STAFF, PRERELEASE…)
 async function detectSpecial(c){const snap=lastCard;if(!snap)return;
