@@ -551,7 +551,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
         <button class="btn dark" id="search-btn" style="flex:1">Find matches</button>
         <button class="btn" id="clear-btn">Clear</button>
       </div>
-      <p class="note" id="scan-hint">Don't know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, full art, promo. Small typos are OK. Number and set total (4/102) come from the bottom of the card.</p>
+      <p class="note" id="scan-hint">Don't know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, gold star, full art, promo, worlds 2007, nationals, staff, prerelease, build a bear. Small typos are OK. Number and set total (4/102) come from the bottom of the card.</p>
       </details>
       <div id="scan-msg"></div>
     </div>
@@ -704,7 +704,7 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)sh
 function setLang(l){S.lang=l;ls.set('settings',S);$$('#lang-seg button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
   $('#f-total-lbl').textContent=l==='ja'?'Set code or total':'Set total';
   $('#f-total').placeholder=l==='ja'?'SV4a':'102';$('#f-num').placeholder=l==='ja'?'205':'4';$('#f-name').placeholder=l==='ja'?'optional':'Plasma Storm Charizard';
-  $('#scan-hint').textContent=l==='ja'?'Japanese cards: the set code (like SV4a, S12a, SM8b) is printed bottom-left and the number (like 205/190) bottom-right. Set code + number is the surest match; you don\'t need to read the Japanese name.':'Don\'t know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, full art, promo. Small typos are OK. Number and set total (4/102) come from the bottom of the card.'}
+  $('#scan-hint').textContent=l==='ja'?'Japanese cards: the set code (like SV4a, S12a, SM8b) is printed bottom-left and the number (like 205/190) bottom-right. Set code + number is the surest match; you don\'t need to read the Japanese name.':'Don\'t know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, gold star, full art, promo, worlds 2007, nationals, staff, prerelease, build a bear. Small typos are OK. Number and set total (4/102) come from the bottom of the card.'}
 $('#lang-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLang(b.dataset.l)});
 setLang(S.lang);
 
@@ -1286,7 +1286,7 @@ let matches=[],matchesShown=0;
 function renderMatches(list,title,keep){
   if(!keep)matchesShown=0;matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
   const shown=matchesShown||12;
-  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.spLabel?`<span class="pill slp">★ ${esc(c.spLabel)}</span>`:''}${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
+  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.spLabel?`<span class="pill slp" style="white-space:normal;max-width:100%;line-height:1.25;text-align:left">★ ${esc(c.spLabel)}</span>`:''}${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
   if(list.length>shown)$('#matches').insertAdjacentHTML('beforeend',`<button class="btn ghost" id="matches-more" style="grid-column:1/-1">Show ${Math.min(12,list.length-shown)} more (${list.length-shown} left · pictures load only when shown, to save data)</button>`);
   if(list.length)$('#matches-wrap').scrollIntoView({behavior:'smooth',block:'start'});
 }
