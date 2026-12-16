@@ -904,19 +904,24 @@ function sampleGuide(){
   for(let i=0;i<W*H;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
   let sum=0,sq=0;for(const x of gray){sum+=x;sq+=x*x}const mean=sum/gray.length,sd=Math.sqrt(Math.max(0,sq/gray.length-mean*mean));
   let lap=0,n=0;for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const l=4*gray[i]-gray[i-1]-gray[i+1]-gray[i-W]-gray[i+W];lap+=l*l;n++}
-  return {gray,sd,sharp:lap/n};
+  // coarse 12x16 block averages, brightness- and contrast-normalized: ignores sensor noise, light flicker and a few pixels of hand shake,
+  // but still changes a lot when the card (or the phone) really moves
+  const BW=6,BH=6.25,cw=12,ch=16,coarse=new Float32Array(cw*ch);
+  for(let by=0;by<ch;by++)for(let bx=0;bx<cw;bx++){let t=0,k=0;for(let y=Math.floor(by*BH);y<Math.floor((by+1)*BH);y++)for(let x=bx*BW;x<(bx+1)*BW;x++){t+=gray[y*W+x];k++}coarse[by*cw+bx]=(t/k-mean)/(sd||1)}
+  return {coarse,sd,sharp:lap/n};
 }
 function autoTick(){
   if(!AUTO.on||!stream||$('#cam-modal').hidden)return stopAuto();
   const s=sampleGuide();if(!s)return;
-  let diff=99;if(AUTO.prev){let t=0;for(let i=0;i<s.gray.length;i++)t+=Math.abs(s.gray[i]-AUTO.prev[i]);diff=t/s.gray.length}
-  AUTO.prev=s.gray;AUTO.best=Math.max(AUTO.best*.97,s.sharp);
+  let diff=99;if(AUTO.prev){let t=0;for(let i=0;i<s.coarse.length;i++)t+=Math.abs(s.coarse[i]-AUTO.prev[i]);diff=t/s.coarse.length}
+  AUTO.prev=s.coarse;AUTO.best=Math.max(AUTO.best*.96,s.sharp);if(DEBUG)$('#cam-ast').dataset.m=diff.toFixed(2)+' sd'+s.sd.toFixed(0)+' sh'+s.sharp.toFixed(0)+'/'+AUTO.best.toFixed(0);
   const warm=Date.now()-AUTO.t0>700;              // give the camera a moment to focus/expose after opening
-  const hasCard=s.sd>18&&s.sharp>25;                // something with detail in the box (not a blank table or a blur)
-  const steady=diff<5;                              // barely moving between checks
-  const focused=s.sharp>=AUTO.best*.7;              // close to the sharpest we've seen lately (not mid-refocus)
-  if(warm&&hasCard&&steady&&focused){AUTO.still+=AUTO_TICK;$('#cam-ast').textContent='Hold still…'}
-  else{AUTO.still=0;$('#cam-ast').textContent=!hasCard?'Waiting for a card in the box':!steady?'Hold steady':'Focusing…'}
+  const hasCard=s.sd>12&&s.sharp>12;                // something with detail in the box (not a blank table or a blur)
+  const steady=diff<.3;                              // barely moving between checks
+  const focused=s.sharp>=AUTO.best*.55;             // close to the sharpest we've seen lately (not mid-refocus)
+  if(warm&&hasCard&&steady&&focused){AUTO.still+=AUTO_TICK;AUTO.miss=0;$('#cam-ast').textContent='Hold still…'}
+  else if(AUTO.still>0&&hasCard&&!(AUTO.miss>0)&&diff<.6){AUTO.miss=1}
+  else{AUTO.still=0;AUTO.miss=0;$('#cam-ast').textContent=!hasCard?'Waiting for a card in the box':!steady?'Hold steady':'Focusing…'}
   autoShow(Math.min(1,AUTO.still/AUTO_HOLD));
   if(AUTO.still>=AUTO_HOLD){stopAuto();if(navigator.vibrate)navigator.vibrate(40);snapNow()}
 }
