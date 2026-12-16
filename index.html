@@ -387,6 +387,13 @@ html.phone .sw-nav{display:none}
 .cam-bar{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;justify-content:space-around;align-items:center}
 .cam-bar .btn{background:rgba(0,0,0,.55);color:#fff;border-color:rgba(255,255,255,.3);min-width:84px}
 .shutter{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:var(--gold)}
+.cam-auto{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 58px);display:flex;flex-direction:column;align-items:center;gap:6px}
+.cam-auto button{height:32px;padding:0 14px;border-radius:99px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:13px}
+.cam-auto button.on{color:var(--gold);border-color:var(--gold)}
+.cam-auto .ast{color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000;min-height:16px}
+.cam-guide{transition:border-color .15s}
+.cam-guide.lock{border-color:#3ddc84}
+.cam-guide .afill{position:absolute;left:0;bottom:-10px;height:5px;width:0;border-radius:99px;background:#3ddc84}
 .preview{cursor:crosshair}
 .pin{border:none;background:transparent;font-size:22px;line-height:1;padding:4px 6px;color:var(--muted)}
 .pin.on{color:var(--gold)}
@@ -652,8 +659,9 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </section>
   <div id="cam-modal" class="cam-modal" hidden>
     <video id="cam-video" playsinline muted autoplay></video>
-    <div class="cam-guide" id="cam-guide"><div class="cam-name"></div><div class="cam-num"></div></div>
+    <div class="cam-guide" id="cam-guide"><div class="cam-name"></div><div class="cam-num"></div><div class="afill" id="cam-afill"></div></div>
     <div class="cam-tip">Line the card up inside the box. Pinch or tap 2×/3× to zoom in from across the table.</div>
+    <div class="cam-auto"><button id="cam-auto" aria-pressed="true">Auto-snap: On</button><div class="ast" id="cam-ast"></div></div>
     <div class="cam-zoom"><div class="zlbl" id="zlbl">1×</div><input type="range" id="zrange" min="1" max="6" step="0.1" value="1" aria-label="Zoom"><div class="zbtns" id="zbtns"></div></div>
     <div class="cam-bar"><button class="btn" id="cam-cancel">Cancel</button><button class="shutter" id="cam-shot" aria-label="Take picture"></button><button class="btn" id="cam-file">Photo</button></div>
   </div>
@@ -841,7 +849,7 @@ function setZoom(z){z=Math.max(1,Math.min(zoomMax(),Math.round(z*10)/10));zoom=z
   if(hwZoom){vid.style.transform='';const tr=stream&&stream.getVideoTracks()[0];if(tr)tr.applyConstraints({advanced:[{zoom:Math.max(hwZoom.min||1,z)}]}).catch(()=>{})}
   else vid.style.transform=z>1?`scale(${z})`:'';
   $('#zrange').max=zoomMax();$('#zrange').value=z;$('#zlbl').textContent=(onTele?'Tele · ':'')+(z%1?z.toFixed(1):z)+'×';
-  $$('#zbtns [data-z]').forEach(b=>b.classList.toggle('on',+b.dataset.z===z));ls.set('zoom',z)}
+  $$('#zbtns [data-z]').forEach(b=>b.classList.toggle('on',+b.dataset.z===z));}
 function renderZoomBtns(){const m=zoomMax();const steps=[1,2,3,4,6].filter(x=>x<=m);
   $('#zbtns').innerHTML=steps.map(x=>`<button data-z="${x}">${x}×</button>`).join('')+(teleId?`<button data-tele class="${onTele?'on':''}">Tele</button>`:'')}
 $('#zbtns').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
@@ -858,9 +866,9 @@ async function openCamera(){warmPM();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#cam').click();return}
   onTele=false;try{await startStream(null)}catch(e){$('#cam').click();return}
   $('#cam-modal').hidden=false;document.body.style.overflow='hidden';
-  await findTele();renderZoomBtns();setZoom(ls.get('zoom',1));
+  await findTele();renderZoomBtns();setZoom(1);startAuto();
 }
-function closeCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#cam-video').style.transform='';$('#cam-modal').hidden=true;document.body.style.overflow=''}
+function closeCamera(){stopAuto();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#cam-video').style.transform='';$('#cam-modal').hidden=true;document.body.style.overflow=''}
 function grabGuide(){
   const v=$('#cam-video'),vr=v.getBoundingClientRect(),gr=$('#cam-guide').getBoundingClientRect();
   const vw=v.videoWidth,vh=v.videoHeight,sc=Math.max(vr.width/vw,vr.height/vh);
@@ -874,7 +882,46 @@ function grabGuide(){
 $('#snap-btn').addEventListener('click',openCamera);
 $('#cam-cancel').addEventListener('click',closeCamera);
 $('#cam-file').addEventListener('click',()=>{warmPM();closeCamera();$('#cam').click()});
-$('#cam-shot').addEventListener('click',()=>{const c=grabGuide();closeCamera();handleCard(c,true)});
+$('#cam-shot').addEventListener('click',snapNow);
+function snapNow(){if(!stream)return;const c=grabGuide();closeCamera();handleCard(c,true)}
+/* auto-snap: watches the box and takes the picture by itself once the card has been held steady and in focus for a moment */
+const AUTO={on:ls.get('autoSnap',true),timer:null,prev:null,still:0,best:0,t0:0};
+const AUTO_HOLD=900,AUTO_TICK=150;
+function renderAuto(){const b=$('#cam-auto');b.textContent='Auto-snap: '+(AUTO.on?'On':'Off');b.classList.toggle('on',AUTO.on);b.setAttribute('aria-pressed',AUTO.on);
+  if(!AUTO.on){$('#cam-ast').textContent='';autoShow(0)}}
+$('#cam-auto').addEventListener('click',()=>{AUTO.on=!AUTO.on;ls.set('autoSnap',AUTO.on);renderAuto();if(AUTO.on)startAuto();else stopAuto()});
+function autoShow(f){$('#cam-guide').classList.toggle('lock',f>0);$('#cam-afill').style.width=Math.round(f*100)+'%'}
+// small grayscale copy of what's inside the box
+function sampleGuide(){
+  const v=$('#cam-video');if(!v.videoWidth)return null;
+  const vr=v.getBoundingClientRect(),gr=$('#cam-guide').getBoundingClientRect();
+  const vw=v.videoWidth,vh=v.videoHeight,sc=Math.max(vr.width/vw,vr.height/vh);
+  const ox=vr.left+(vr.width-vw*sc)/2,oy=vr.top+(vr.height-vh*sc)/2;
+  const sx=Math.max(0,(gr.left-ox)/sc),sy=Math.max(0,(gr.top-oy)/sc),sw=Math.min(vw-sx,gr.width/sc),sh=Math.min(vh-sy,gr.height/sc);
+  const W=72,H=100;const c=AUTO.cv||(AUTO.cv=document.createElement('canvas'));c.width=W;c.height=H;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(v,sx,sy,sw,sh,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data,gray=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  let sum=0,sq=0;for(const x of gray){sum+=x;sq+=x*x}const mean=sum/gray.length,sd=Math.sqrt(Math.max(0,sq/gray.length-mean*mean));
+  let lap=0,n=0;for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const l=4*gray[i]-gray[i-1]-gray[i+1]-gray[i-W]-gray[i+W];lap+=l*l;n++}
+  return {gray,sd,sharp:lap/n};
+}
+function autoTick(){
+  if(!AUTO.on||!stream||$('#cam-modal').hidden)return stopAuto();
+  const s=sampleGuide();if(!s)return;
+  let diff=99;if(AUTO.prev){let t=0;for(let i=0;i<s.gray.length;i++)t+=Math.abs(s.gray[i]-AUTO.prev[i]);diff=t/s.gray.length}
+  AUTO.prev=s.gray;AUTO.best=Math.max(AUTO.best*.97,s.sharp);
+  const warm=Date.now()-AUTO.t0>700;              // give the camera a moment to focus/expose after opening
+  const hasCard=s.sd>18&&s.sharp>25;                // something with detail in the box (not a blank table or a blur)
+  const steady=diff<5;                              // barely moving between checks
+  const focused=s.sharp>=AUTO.best*.7;              // close to the sharpest we've seen lately (not mid-refocus)
+  if(warm&&hasCard&&steady&&focused){AUTO.still+=AUTO_TICK;$('#cam-ast').textContent='Hold still…'}
+  else{AUTO.still=0;$('#cam-ast').textContent=!hasCard?'Waiting for a card in the box':!steady?'Hold steady':'Focusing…'}
+  autoShow(Math.min(1,AUTO.still/AUTO_HOLD));
+  if(AUTO.still>=AUTO_HOLD){stopAuto();if(navigator.vibrate)navigator.vibrate(40);snapNow()}
+}
+function startAuto(){stopAuto();renderAuto();if(!AUTO.on)return;Object.assign(AUTO,{prev:null,still:0,best:0,t0:Date.now()});AUTO.timer=setInterval(autoTick,AUTO_TICK)}
+function stopAuto(){if(AUTO.timer)clearInterval(AUTO.timer);AUTO.timer=null;AUTO.still=0;autoShow(0)}
 $('#cam').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   let bmp;try{bmp=await createImageBitmap(f)}catch{bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(f)})}
