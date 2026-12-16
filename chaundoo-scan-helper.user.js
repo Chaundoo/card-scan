@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.7.1
+// @version      1.7.2
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -24,7 +24,30 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.7.1';
+  const VER = '1.7.2';
+  // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
+  // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function fixYear(mi, d, y) {
+    if (!y) { const now = new Date(); y = now.getFullYear(); if (new Date(y, mi, d) - now > 2 * 864e5) y--; }
+    else if (y < 100) y += 2000;
+    return MON[mi] + ' ' + d + ', ' + y;
+  }
+  const monIdx = w => MON.findIndex(m => String(w || '').slice(0, 3).toLowerCase() === m.toLowerCase());
+  function soldDateOf(text) {
+    const t = String(text || '').replace(/\u00a0/g, ' ');
+    for (const mm of t.matchAll(/\bsold\b/gi)) { const r = oneDate(t.slice(mm.index, mm.index + 80)); if (r) return r; }
+    return null;
+  }
+  function oneDate(s) {
+    let m = s.match(/sold\s+(?:on\s+)?(?:[A-Z][a-z]{2},?\s+)?([A-Z][a-z]{2,8})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?/i);
+    if (m && monIdx(m[1]) >= 0) return fixYear(monIdx(m[1]), +m[2], m[3] ? +m[3] : 0);
+    m = s.match(/sold\s+(?:on\s+)?(?:[A-Z][a-z]{2},?\s+)?(\d{1,2})\s+([A-Z][a-z]{2,8})\.?(?:,?\s+(\d{4}))?/i);
+    if (m && monIdx(m[2]) >= 0) return fixYear(monIdx(m[2]), +m[1], m[3] ? +m[3] : 0);
+    m = s.match(/sold\s+(?:on\s+)?(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/i);
+    if (m) return fixYear(+m[1] - 1, +m[2], +m[3]);
+    return null;
+  }
   const hasGM4 = typeof GM !== 'undefined' && GM && GM.getValue;
   const get = (k, d) => hasGM4 ? GM.getValue(k, d) : Promise.resolve(GM_getValue(k, d));
   const set = (k, v) => hasGM4 ? GM.setValue(k, v) : Promise.resolve(GM_setValue(k, v));
@@ -162,7 +185,7 @@
     if (gmx) {
       document.documentElement.dataset.ccsPhotos = '1';
       const queue = []; let busy = false, pauseUntil = 0;
-      const reply = (url, imgs, error) => window.postMessage({ ccs: 'photosResult', url, imgs: imgs || [], error: error || '' }, location.origin);
+      const reply = (url, imgs, error, date) => window.postMessage({ ccs: 'photosResult', url, imgs: imgs || [], error: error || '', date: date || null }, location.origin);
       const page = url => new Promise((res, rej) => gmx({ method: 'GET', url, timeout: 20000, headers: { Accept: 'text/html' }, onload: r => res(r), onerror: () => rej(new Error('network')), ontimeout: () => rej(new Error('timeout')) }));
       const big = u => String(u || '').replace(/s-l\d+(\.\w+)(\?.*)?$/, 's-l1600$1');
       function photosOf(html) {
@@ -179,7 +202,7 @@
           while (queue.length) {
             const url = queue.shift();
             const cache = await get('photos2', {}); const hit = cache[url];
-            if (hit && Date.now() - hit.at < 7 * 864e5) { reply(url, hit.imgs); continue; }
+            if (hit && 'date' in hit && Date.now() - hit.at < 7 * 864e5) { reply(url, hit.imgs, '', hit.date); continue; }
             if (Date.now() < pauseUntil) { reply(url, null, 'check'); continue; }
             // ?nordt=true stops eBay from redirecting a sold listing to a similar one that's still for sale
             let r; try { r = await page(url + '?nordt=true&orig_cvip=true'); } catch (e) { reply(url, null, 'network'); await sleep(1500); continue; }
@@ -196,9 +219,11 @@
             const same = [r.finalUrl || '', canon, ogu].some(x => x.includes(id));
             if (!same) { reply(url, null, 'moved'); await sleep(600); continue; }
             const imgs = photosOf(html).slice(0, 12);
-            const c2 = await get('photos2', {}); c2[url] = { imgs, at: Date.now() };
+            const ptxt = (pd.body && pd.body.textContent || '').replace(/\s+/g, ' ');
+            const date = soldDateOf((ptxt.match(/(?:this listing |item )?sold on[^.]{0,60}/i) || [''])[0]) || soldDateOf((ptxt.match(/\bended:?\s[^|]{0,40}/i) || [''])[0].replace(/ended:?/i, 'sold'));
+            const c2 = await get('photos2', {}); c2[url] = { imgs, at: Date.now(), date };
             const ks = Object.keys(c2); if (ks.length > 300) ks.sort((a, b) => c2[a].at - c2[b].at).slice(0, ks.length - 300).forEach(k => delete c2[k]);
-            await set('photos2', c2); reply(url, imgs);
+            await set('photos2', c2); reply(url, imgs, '', date);
             await sleep(500 + Math.random() * 400); // still one page at a time, gentle on eBay
           }
         } finally { busy = false; }
@@ -209,7 +234,7 @@
         (async () => {
           // photos fetched before answer at once, no eBay page visit
           const hit = (await get('photos2', {}))[d.url];
-          if (hit && Date.now() - hit.at < 7 * 864e5) { reply(d.url, hit.imgs); return; }
+          if (hit && 'date' in hit && Date.now() - hit.at < 7 * 864e5) { reply(d.url, hit.imgs, '', hit.date); return; }
           const i = queue.indexOf(d.url); if (i >= 0) queue.splice(i, 1);
           // the sale on screen goes first, then the ones right after it; ones you swiped past are dropped
           if ((d.ahead || 0) <= 0) queue.unshift(d.url); else queue.push(d.url);
@@ -395,11 +420,12 @@
       const pEl = li.querySelector('.s-card__price, .s-item__price');
       const price = num(txt(pEl) || (t.match(/\$[\d,]+\.\d{2}/) || [''])[0]);
       if (!price) continue;
-      const dm = t.match(/Sold\s+([A-Z][a-z]{2}\s+\d{1,2},\s+\d{4})/);
+      const cap = li.querySelector('.s-card__caption, .s-item__caption, .s-item__title--tagblock, .s-item__ended-date, .s-card__header');
+      const date = soldDateOf(cap && txt(cap)) || soldDateOf(t);
       const sm = t.match(/\+\s*\$([\d,]+\.\d{2})\s*(shipping|delivery|postage)/i);
       const img = li.querySelector('img');
       const a = li.querySelector('a[href*="/itm/"]');
-      items.push({ title, price, ship: /free (shipping|delivery)/i.test(t) ? 0 : (sm ? num(sm[1]) : 0), date: dm ? dm[1] : null, img: img ? (img.currentSrc || img.src || img.getAttribute('data-src') || '') : '', url: a ? a.href.split('?')[0] : '', bo: /best offer accepted/i.test(t), auction: /\d+\s+bids?\b/i.test(t) });
+      items.push({ title, price, ship: /free (shipping|delivery)/i.test(t) ? 0 : (sm ? num(sm[1]) : 0), date, img: img ? (img.currentSrc || img.src || img.getAttribute('data-src') || '') : '', url: a ? a.href.split('?')[0] : '', bo: /best offer accepted/i.test(t), auction: /\d+\s+bids?\b/i.test(t) });
       if (items.length >= 60) break;
     }
     if (!items.length) {

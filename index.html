@@ -646,13 +646,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.7.1">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" href="chaundoo-scan-helper.user.js?v=1.7.2">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.7.1">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a href="chaundoo-scan-helper.user.js?v=1.7.2">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.7.1">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a href="chaundoo-scan-helper.user.js?v=1.7.2">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -1835,7 +1835,7 @@ function ebayTable(d,s){
   const mb=new Set(f.maybe||[]);const ctl=r=>{const id=ovId(r),o=f.ov[id];if(keep.has(r))return o==='in'?`<div class="sub">Counted by you · <button class="lnk" data-ov="${esc(id)}">undo</button></div>`:`<button class="lnk sub" data-ov="${esc(id)}" data-v="out">Don't count</button>`;
     if(mb.has(r))return `<div class="why" style="color:var(--gold-ink)">${esc(f.why.get(r)||'')}</div><button class="lnk" data-ov="${esc(id)}" data-v="in">＋ Count it</button>`;
     return `<div class="why">${esc(f.why.get(r)||'')}</div>${o==='out'?`<button class="lnk" data-ov="${esc(id)}">undo</button>`:`<button class="lnk" data-ov="${esc(id)}" data-v="in">＋ Count it</button>`}`};
-  const row=r=>`<tr class="${keep.has(r)?'':'dim'}"><td>${r.img?`<img class="thumb" loading="lazy" src="${esc(r.img)}" alt="">`:''}</td><td><div class="ttl">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}</div>${r.bo?'<div class="sub" style="color:var(--gold-ink)">Best offer accepted: real price was lower</div>':''}${ctl(r)}</td>${s==='ebaySold'?`<td class="sub" style="white-space:nowrap">${esc(shortDate(r.date))}</td>`:''}<td class="r"><b>${money(r.price)}</b>${r.ship?`<div class="sub">+${money(r.ship)}</div>`:''}</td><td>${pinBtn(s,r)}</td></tr>`;
+  const row=r=>`<tr class="${keep.has(r)?'':'dim'}"><td>${r.img?`<img class="thumb" loading="lazy" src="${esc(r.img)}" alt="">`:''}</td><td><div class="ttl">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}</div>${r.bo?(r.boReal?`<div class="sub" style="color:var(--pos)">Best offer: real price ${money(r.price)} (asked ${money(r.listPrice)})</div>`:'<div class="sub" style="color:var(--gold-ink)">Best offer accepted: real price was lower</div>'):''}${ctl(r)}</td>${s==='ebaySold'?`<td class="sub" style="white-space:nowrap">${esc(shortDate(r.date))}</td>`:''}<td class="r"><b>${money(r.price)}</b>${r.ship?`<div class="sub">+${money(r.ship)}</div>`:''}</td><td>${pinBtn(s,r)}</td></tr>`;
   const head=`<tr><th></th><th>Title</th>${s==='ebaySold'?'<th>Sold</th>':''}<th class="r">Price</th><th></th></tr>`;
   const rest=items.filter(r=>!keep.has(r)&&!mb.has(r));
   const sp=(prints[pIdx]||{}).special;
@@ -1877,9 +1877,9 @@ function swSlide(r,i){const imgs=swImgs(r);const f=SW.f||filterEbay(live.ebaySol
    <div class="sw-msg" data-msg></div>
    ${imgs.length>1?'<button class="sw-nav l" data-nav="-1" aria-label="Previous photo">‹</button><button class="sw-nav r" data-nav="1" aria-label="Next photo">›</button>':''}
    <div class="sw-info"><div class="ttl">${esc(r.title)}</div>
-    <div><span class="pr">${money(swTot(r))}</span>${r.ship?`<span class="meta"> (${money(r.price)} + ${money(r.ship)} ship)</span>`:''}${r.bo?'<span class="sw-tag">Best offer: sold for less</span>':''}${out?'<span class="sw-tag out">Not counted</span>':''}${mbr?'<span class="sw-tag">Could be yours: check the photos</span>':''}</div>${mbr?`<div class="meta" style="color:var(--gold-ink)">${esc(f.why.get(r)||'')}</div>`:''}
-    <div class="meta">${r.date?'Sold '+esc(shortDate(r.date)):''}${r.auction?' · auction':''} · ${i+1} of ${SW.list.length}</div>
-    <div class="acts">${r.url?swLink(r):''}${mbr?`<button data-swov="${esc(id)}" data-v="in">＋ Count it</button>`:`<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>`}${pinBtn('ebaySold',r)}</div></div></div>`}
+    <div><span class="pr">${money(swTot(r))}</span>${r.ship?`<span class="meta"> (${money(r.price)} + ${money(r.ship)} ship)</span>`:''}${r.bo?(r.boReal?`<span class="sw-tag" style="background:#2e9e5b;color:#fff">Best offer: real price (asked ${money(r.listPrice)})</span>`:'<span class="sw-tag">Best offer: sold for less</span>'):''}${out?'<span class="sw-tag out">Not counted</span>':''}${mbr?'<span class="sw-tag">Could be yours: check the photos</span>':''}</div>${mbr?`<div class="meta" style="color:var(--gold-ink)">${esc(f.why.get(r)||'')}</div>`:''}
+    <div class="meta" data-swdate>${r.date?'Sold '+esc(shortDate(r.date)):(helperOn()&&photosOn()&&r.url?'Sold date: checking…':'Sold date not on eBay\'s results')}${r.auction?' · auction':''} · ${i+1} of ${SW.list.length}</div>
+    <div class="acts">${r.url?swLink(r):''}${mbr?`<button data-swov="${esc(id)}" data-v="in">＋ Count it</button>`:`<button data-swov="${esc(id)}" data-v="${out?'':'out'}">${out?'Undo: count it':"Don't count"}</button>`}${pinBtn('ebaySold',r)}</div>${r.bo&&r.url?`<div class="acts"><button data-bo130="${esc(r.url)}">Real price on 130point</button><button data-boset="${esc(r.url)}">${r.boReal?'Change real price':'Enter real price'}</button></div>`:''}</div></div>`}
 function swWire(el){const st=el.querySelector('.sw-strip');if(!st||st.dataset.w)return;st.dataset.w='1';
   st.addEventListener('scroll',()=>{const k=Math.round(st.scrollLeft/st.clientWidth);el.querySelectorAll('.sw-dots i').forEach((d,j)=>d.classList.toggle('on',j===k));
     for(const c of [st.children[k],st.children[k+1],st.children[k+2]])if(c&&c.tagName==='IMG'){if(!c.src)c.src=c.dataset.hi;swHi(c)}},{passive:true})}
@@ -1905,6 +1905,9 @@ function swPrep(i,imgOnly){const L=SW.sorted||[];const r=L[i];const el=$('#sw-fe
   window.postMessage({ccs:'photos',url:r.url,ahead:i-SW.cur},location.origin)}
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;let d=e.data;if(!d||d.ccs!=='photosResult')return;
   SW.asked.delete(d.url);
+  if(d.date&&live.ebaySold&&live.ebaySold.items){let ch=false;for(const r of live.ebaySold.items)if(r.url===d.url&&!r.date){r.date=d.date;ch=true}
+    if(ch){try{liveSave(key(),live)}catch{}const i=(SW.sorted||[]).findIndex(r=>r.url===d.url);const el=i>=0&&$('#sw-feed').querySelector(`.sw-slide[data-i="${i}"] [data-swdate]`);
+      if(el)el.textContent=el.textContent.replace(/^Sold date: checking…/,'Sold '+shortDate(d.date));if(!$('#sw').hidden||1)renderSources()}}
   // photos only count if the listing's own main photo (the search thumbnail) is among them; otherwise they're another listing's
   const pidOf=u=>(String(u||'').match(/\/g\/([^/]+)\//)||[])[1];
   if(!d.error&&SW.sorted){const r0=(SW.list||[]).find(r=>r.url===d.url);const tid=r0&&pidOf(r0.img);if(tid&&!(d.imgs||[]).some(u=>pidOf(u)===tid))d={...d,error:'moved',imgs:[]}}
@@ -1928,6 +1931,11 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#sw-clear')||e.target.closest('.sw-strip img')){swSetClear(!SW.clear);return}
   const o=e.target.closest('#sw-sort button');if(o){SW.order=o.dataset.o;ls.set('swOrder',SW.order);swRender(0);return}
   const n=e.target.closest('[data-nav]');if(n){const st=n.closest('.sw-slide').querySelector('.sw-strip');st.scrollBy({left:+n.dataset.nav*st.clientWidth,behavior:'smooth'});return}
+  const b130=e.target.closest('[data-bo130]');if(b130){const id=ebayId(b130.dataset.bo130);const u=id?'https://www.ebay.com/itm/'+id:b130.dataset.bo130;window.open('https://130point.com/sales/','_blank','noopener');
+    try{navigator.clipboard.writeText(u)}catch{}const m=b130.closest('.sw-slide').querySelector('[data-msg]');if(m)m.textContent='eBay link copied. Paste it in 130point\'s search box to see the accepted offer, then come back and tap Enter real price.';return}
+  const bs=e.target.closest('[data-boset]');if(bs){const r=(SW.sorted||[]).find(x=>x.url===bs.dataset.boset);const cur=r&&r.boReal?r.price.toFixed(2):'';
+    const a=prompt('What it really sold for, before shipping (from 130point). Leave empty to go back to the asking price.',cur);if(a==null)return;
+    const n=parseFloat(String(a).replace(/[^\d.]/g,''));boSet(bs.dataset.boset,a.trim()&&isFinite(n)&&n>0?n:null);boApply(live.ebaySold&&live.ebaySold.items);swRender(SW.cur);renderSources();renderMath();return}
   const v=e.target.closest('[data-swov]');if(v){setOv(v.dataset.swov,v.dataset.v||null);const at=SW.cur;swRender(at);return}});
 document.addEventListener('keydown',e=>{if($('#sw').hidden)return;const feed=$('#sw-feed');
   if(e.key==='Escape')swClose();
@@ -2096,7 +2104,12 @@ var fxVer=0;const fxMemo=new WeakMap();
 const OTHER_RE=new Map();
 function otherSpeciesRe(nameTokens){const sp=SPECIES_LC.filter(x=>!nameTokens.has(x));const k=sp.length+'|'+[...nameTokens].join(',');
   if(!OTHER_RE.has(k)){if(OTHER_RE.size>40)OTHER_RE.clear();OTHER_RE.set(k,sp.length?new RegExp('(^|[^a-z])(?:'+sp.join('|')+')(?![a-z])'):null)}return OTHER_RE.get(k)}
-function filterEbay(items){
+/* best offer: eBay shows the asking price, not what it really sold for. 130point.com shows the accepted offer;
+   the price you enter for a sale replaces the asking price everywhere (comps, slideshow, math). */
+function boApply(items){const m=ls.get('boReal',{});for(const r of items||[]){if(!r.bo||!r.url)continue;const v=m[r.url];
+  if(r.listPrice==null)r.listPrice=r.price;if(v!=null){r.price=v;r.boReal=true}else{r.price=r.listPrice;r.boReal=false}}}
+function boSet(url,v){const m=ls.get('boReal',{});if(v==null)delete m[url];else m[url]=v;const ks=Object.keys(m);if(ks.length>500)delete m[ks[0]];ls.set('boReal',m);fxVer++}
+function filterEbay(items){boApply(items);
   if(!card)return {list:items,set:new Set(items),ranked:items,maybe:[]};
   const yw=yearWindow();
   const sig=[key(),fxVer,wideOn(),plang,native.name,$('#c-num')?$('#c-num').value.trim():'',enName||'',(live.tcg&&(live.tcg.setName||'')+'/'+(live.tcg.number||''))||'',(lastRead&&lastRead.num)||'',yw?yw.lo+'-'+yw.hi:'',items.reduce((n,r)=>n+(r.look!=null?r.look:0),0)].join('|');
@@ -2263,7 +2276,7 @@ function renderMath(){
     if(pr.length>=3&&r3<=md*.92&&pr.slice(0,3).every(x=>x<md))notes.push(['neg',`Falling: last 3 ${cond} sales average ${money(r3)}, ${Math.round((1-r3/md)*100)}% under the median. Stickers may be too high.`]);
   }
   // eBay sold
-  let eb=null;if(live.ebaySold&&live.ebaySold.items){let f=filterEbay(live.ebaySold.items).list;const nb=f.filter(r=>!r.bo);if(nb.length>=3)f=nb;const byDate=f.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));const pr=byDate.map(r=>r.price+(r.ship||0));
+  let eb=null;if(live.ebaySold&&live.ebaySold.items){let f=filterEbay(live.ebaySold.items).list;const nb=f.filter(r=>!r.bo||r.boReal);if(nb.length>=3)f=nb;const byDate=f.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));const pr=byDate.map(r=>r.price+(r.ship||0));
     if(pr.length){const md=median(pr),r3=mean(pr.slice(0,3));const v=pr.length>=3?(md+r3)/2:md;eb={md,r3,n:pr.length,min:Math.min(...pr),max:Math.max(...pr)};parts.push({src:g?'eBay sold (PSA '+g+')':'eBay sold (raw)',v,w:Math.min(pr.length,6)*1.2,n:pr.length,md,r3});
       if(pr.length>=3&&r3>=md*1.08)notes.push(['slp',`eBay trending up: last 3 sold average ${money(r3)} vs median ${money(md)}.`]);}}
   // eBay listings low
@@ -2395,7 +2408,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.7.1'?' <b>An update (v1.7.1) is available: TCGplayer reads all five conditions at once in the background (about a second, no new tab) and shows the exact page it read.</b> <a href="chaundoo-scan-helper.user.js?v=1.7.1&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.7.1 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.7.2'?' <b>An update (v1.7.2) is available: eBay sold dates now show for every sale (the slideshow too), including on eBay\'s phone layout.</b> <a href="chaundoo-scan-helper.user.js?v=1.7.2&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.7.2 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
