@@ -1,0 +1,32 @@
+name: Build sealed picture index
+on:
+  workflow_dispatch:
+  push:
+    paths: ['scripts/build_sealed_index.py', '.github/workflows/sealed-picture-index.yml']
+  workflow_run:
+    workflows: ['Build stamped & special printings list']   # new sealed products → fingerprint them
+    types: [completed]
+permissions:
+  contents: write
+concurrency: sealed-picture-index
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: sealed-raw-${{ github.run_id }}
+          restore-keys: sealed-raw-
+      - run: pip install onnxruntime==1.19.2 numpy pillow requests
+      - run: python scripts/build_sealed_index.py
+      - name: Commit index
+        run: |
+          git config user.name "card-scan-bot"
+          git config user.email "card-scan-bot@users.noreply.github.com"
+          git add index/sealed
+          git diff --cached --quiet || (git commit -m "Update sealed picture index" && git pull --rebase && git push)
