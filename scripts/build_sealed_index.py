@@ -115,6 +115,16 @@ if raws:
     for lang, raw in raws.items():
         P = (raw - mu) @ W; P /= np.linalg.norm(P, axis=1, keepdims=True) + 1e-8
         open(f'index/sealed/{lang}.bin', 'wb').write(np.clip(np.round(P * 127), -127, 127).astype(np.int8).tobytes())
+        # "hub" score per product: how close it sits to everything else (plain cases, displays, generic tins look like
+        # half the catalog). The site subtracts part of it, so those stop winning every photo.
+        owner = np.zeros(len(P), np.int64)
+        for i, (_, st, cn) in enumerate(metas[lang]): owner[st:st + cn] = i
+        rowhub = np.zeros(len(P), np.float32)
+        for a in range(0, len(P), 1024):
+            Sm = P[a:a + 1024] @ P.T
+            Sm[owner[a:a + 1024, None] == owner[None, :]] = -1
+            rowhub[a:a + 1024] = np.sort(Sm, 1)[:, -10:].mean(1)
+        for m in metas[lang]: m.append(round(float(rowhub[m[1]:m[1] + m[2]].max()), 3))
         json.dump(metas[lang], open(f'index/sealed/{lang}_pic.json', 'w'), separators=(',', ':'))
         info['counts'][lang] = len(metas[lang])
     json.dump(info, open('index/sealed/pics.json', 'w'), indent=1)

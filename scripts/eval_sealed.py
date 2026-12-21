@@ -12,7 +12,8 @@ vec = np.fromfile('index/sealed/en.bin', np.int8).reshape(-1, 128).astype(np.flo
 meta = json.load(open('index/sealed/en_pic.json'))
 names = {it[0]: it[1] for it in json.load(open('index/sealed/en.json'))['items']}
 row_pid = np.zeros(len(vec), np.int64)
-for pid, s, c in meta: row_pid[s:s + c] = pid
+for m in meta: row_pid[m[1]:m[1] + m[2]] = m[0]
+hub = {m[0]: (m[3] if len(m) > 3 else 0) for m in meta}
 S = requests.Session()
 
 
@@ -46,8 +47,9 @@ def embed(im, crops):
 
 
 random.seed(1)
-pids = random.sample([m[0] for m in meta], 120)
-ranks = []
+pids = random.sample([m[0] for m in meta], 150)
+ALPHAS = [0, .3, .5, .7, 1]
+ranks = {a: [] for a in ALPHAS}
 for pid in pids:
     im = pic(pid); bg = pic(random.choice(pids))
     if im is None or bg is None: continue
@@ -57,8 +59,10 @@ for pid in pids:
     for r, sc in enumerate(sims):
         p = row_pid[r]
         if sc > best.get(p, -9): best[p] = sc
-    order = sorted(best, key=lambda p: -best[p])
-    rk = order.index(pid) + 1; ranks.append(rk)
-    if rk > 5: print(f'  miss rank {rk}: {names.get(pid)}  (got {names.get(order[0])})')
-ranks = np.array(ranks)
-print(f'sealed picture eval: {len(ranks)} photos  top1 {np.mean(ranks == 1):.0%}  top5 {np.mean(ranks <= 5):.0%}  top12 {np.mean(ranks <= 12):.0%}')
+    for a in ALPHAS:
+        order = sorted(best, key=lambda p: -(best[p] - a * hub[p]))
+        rk = order.index(pid) + 1; ranks[a].append(rk)
+        if a == .5 and rk > 12: print(f'  miss rank {rk}: {names.get(pid)}  (got {names.get(order[0])})')
+for a in ALPHAS:
+    r = np.array(ranks[a])
+    print(f'sealed picture eval (hub weight {a}): {len(r)} photos  top1 {np.mean(r == 1):.0%}  top5 {np.mean(r <= 5):.0%}  top12 {np.mean(r <= 12):.0%}')
