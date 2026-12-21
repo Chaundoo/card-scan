@@ -15,10 +15,16 @@ letters of the card name (index/tcgp/ra.json holds Rayquaza…), plus index/tcgp
 The site uses them when the TCGdex catalog has no TCGplayer link for a card (Dialga LV.X DP17, Rayquaza ex δ 97/101),
 so it can open the right TCGplayer page instead of a search. Rows: [productId, name, number, groupId].
 No prices: the site reads live TCGplayer and eBay comps, and leaving them out keeps the file small on show data.
+
+And index/sealed/en.json + index/sealed/ja.json: every sealed product TCGplayer sells (booster boxes, ETBs, packs, tins,
+collections, bundles, cases…) for the Sealed tab's search, English from the Pokémon line and Japanese from Pokémon Japan.
+Format: {"built": "...", "groups": {groupId: setName}, "items": [[productId, name, groupId], ...]}.
+A product counts as sealed when TCGplayer gives it no card number (singles always have one), minus code cards and energies.
 """
 import json, re, time, os, unicodedata, requests
 
-BASE = 'https://tcgcsv.com/tcgplayer/3/'
+ROOT = 'https://tcgcsv.com/tcgplayer/'
+BASE = ROOT + '3/'
 KEEP = re.compile(r'league|championship|miscellaneous|deck exclusive|prize pack|alternate art|professor|trick or trade|'
                   r'countdown|player placement|best of', re.I)
 SHORT = [(r'world championship', 'World Championship Deck'), (r'league', 'League & Championship'),
@@ -28,10 +34,10 @@ SHORT = [(r'world championship', 'World Championship Deck'), (r'league', 'League
 S = requests.Session(); S.headers['User-Agent'] = 'chaundoo-card-scan-specials (github.com/Chaundoo/card-scan)'
 
 
-def get(path):
+def get(path, base=None):
     for i in range(5):
         try:
-            r = S.get(BASE + path, timeout=40); r.raise_for_status(); return r.json()
+            r = S.get((BASE if base is None else base) + path, timeout=40); r.raise_for_status(); return r.json()
         except Exception as e:
             if i == 4: print('  fail', path, e); return None
             time.sleep(3 * (i + 1))
@@ -75,20 +81,63 @@ def tkey(name):
     return re.sub(r'[^a-z0-9]', '', ''.join(ch for ch in n if not unicodedata.combining(ch)))
 
 
+NOT_SEALED = re.compile(r'\bcode card\b|^code\b|online code|^(basic\s+)?[a-z]+\s+energy$|^energy\b.*\benergy$', re.I)
+
+
+def sealed_row(p, gid):
+    """[productId, name, groupId] for a sealed product, else None. Called only for products with no card number."""
+    name = re.sub(r'\s+', ' ', p.get('name') or '').strip()
+    if not name or NOT_SEALED.search(name): return None
+    return [p['productId'], name, gid]
+
+
+def save_sealed(lang, gmap, rows):
+    if len(rows) < 100: print(f'sealed {lang}: only {len(rows)} products, keeping the old file'); return
+    os.makedirs('index/sealed', exist_ok=True)
+    used = {r[2] for r in rows}
+    json.dump({'built': time.strftime('%Y-%m-%dT%H%M'), 'groups': {str(k): v for k, v in gmap.items() if k in used}, 'items': rows},
+              open(f'index/sealed/{lang}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(f'sealed {lang}:', len(rows), 'products')
+
+
+def build_sealed_ja():
+    """Japanese sealed products (TCGplayer's Pokémon Japan line)."""
+    cats = get('categories', ROOT)
+    cat = next((c['categoryId'] for c in (cats or {}).get('results', []) if re.search(r'pok[eé]mon\s+japan', c.get('name', '') + ' ' + c.get('displayName', ''), re.I)), 85)
+    base = f'{ROOT}{cat}/'
+    groups = get('groups', base)
+    if not groups: print('sealed ja: groups unavailable'); return
+    gmap, rows = {}, []
+    for g in groups['results']:
+        prods = get(f"{g['groupId']}/products", base)
+        if not prods: continue
+        gmap[g['groupId']] = g['name']
+        for p in prods['results']:
+            if any(e.get('name') == 'Number' and e.get('value') for e in p.get('extendedData') or []): continue
+            r = sealed_row(p, g['groupId'])
+            if r: rows.append(r)
+        time.sleep(0.2)
+    save_sealed('ja', gmap, rows)
+
+
 def build_tcgp(groups):
-    """All English singles, sharded by name so the phone loads a few KB per card."""
-    shards, gmap = {}, {}
+    """All English singles, sharded by name so the phone loads a few KB per card. Sealed products go to index/sealed/en.json."""
+    shards, gmap, sealed = {}, {}, []
     for g in groups:
         prods = get(f"{g['groupId']}/products")
         if not prods: continue
         gmap[g['groupId']] = g['name']
         for p in prods['results']:
             num = next((e['value'] for e in p.get('extendedData') or [] if e.get('name') == 'Number'), None)
-            if not num: continue
+            if not num:
+                r = sealed_row(p, g['groupId'])
+                if r: sealed.append(r)
+                continue
             k = tkey(p['name'])
             if len(k) < 2: continue
             shards.setdefault(k[:2], []).append([p['productId'], p['name'], num.strip(), g['groupId']])
         time.sleep(0.2)
+    save_sealed('en', gmap, sealed)
     if len(shards) < 50: raise SystemExit('tcgp: too few products, keeping the old files')
     os.makedirs('index/tcgp', exist_ok=True)
     for f in os.listdir('index/tcgp'): os.remove(os.path.join('index/tcgp', f))
@@ -102,6 +151,8 @@ def main():
     groups = get('groups')
     if not groups: raise SystemExit('tcgcsv groups unavailable')
     build_tcgp(groups['results'])
+    try: build_sealed_ja()
+    except Exception as e: print('sealed ja failed', e)
     keep = [g for g in groups['results'] if KEEP.search(g['name'])]
     print('groups', [g['name'] for g in keep])
     out = []

@@ -302,8 +302,11 @@ a{color:inherit}
 .set-chip input{width:54px;border:none;background:var(--surface-2);border-radius:5px;padding:3px 5px;text-align:right;color:var(--ink);font-weight:600;font-size:14px}
 .set-chip.gold{background:var(--gold-soft);border-color:transparent;color:var(--gold-ink)}
 /* tabs */
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--surface-2);border-radius:12px;padding:4px;margin:14px 0}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:var(--surface-2);border-radius:12px;padding:4px;margin:14px 0}
 .tab{border:none;background:transparent;border-radius:9px;padding:9px 2px;font-weight:700;color:var(--muted);font-size:13px;min-height:42px;white-space:nowrap}
+.phone .tab{font-size:12px}
+.art.sq{aspect-ratio:1/1;background:#fff}
+#sp-view .cardhead .art{width:120px}
 .tab.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .tab .count{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--gold);color:#1b1400;font-size:11px;margin-left:3px}
 /* common */
@@ -527,6 +530,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   <nav class="tabs" id="tabs">
     <button class="tab on" data-v="scan">Scan</button>
     <button class="tab" data-v="card">Card</button>
+    <button class="tab" data-v="sealed">Sealed</button>
     <button class="tab" data-v="recent">Recent</button>
     <button class="tab" data-v="log">Profit <span class="count" id="log-dot" hidden></span></button>
     <button class="tab" data-v="help">Helper <span class="count" id="helper-dot" hidden>!</span></button>
@@ -622,6 +626,43 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     </div>
   </section>
 
+  <!-- SEALED -->
+  <section id="v-sealed" hidden>
+    <div id="sp-search">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">Sealed product</h2>
+          <div class="seg" id="sp-lang"><button data-l="en">English</button><button data-l="ja">Japanese</button></div>
+        </div>
+        <label class="field"><span>Booster box, ETB, pack, tin, bundle, collection…</span><input id="sp-q-in" type="search" placeholder="Evolving Skies booster box" autocomplete="off" enterkeyhint="search"></label>
+      </div>
+      <div id="sp-results"></div>
+    </div>
+    <div id="sp-view" hidden>
+      <div class="panel chead">
+        <button class="btn sm" id="sp-back" style="margin-bottom:10px">← Sealed search</button>
+        <div class="cardhead">
+          <div class="art sq" id="sp-art"></div>
+          <div style="min-width:0;flex:1"><h2 id="sp-name"></h2><div class="sub" id="sp-set"></div></div>
+        </div>
+      </div>
+      <div class="panel comps src">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h2 style="margin:0">Live comps</h2><span class="sub" id="sp-helper"></span>
+        </div>
+        <div class="stabs" id="sp-stabs" role="tablist"></div>
+        <div class="spane" id="sp-src-tcg"></div>
+        <div class="spane" id="sp-src-ebaySold" hidden></div>
+        <div class="spane" id="sp-src-ebayList" hidden></div>
+        <details class="searchset">
+          <summary>Search settings</summary>
+          <label class="field" style="margin-top:10px"><span>eBay search words (edit if results look off)</span><input id="sp-ebq" autocomplete="off"></label>
+          <div class="links" id="sp-links"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
   <div id="sw" hidden role="dialog" aria-label="Sold listings slideshow">
     <div class="sw-top"><div class="seg" id="sw-sort"><button data-o="recent">Most recent</button><button data-o="high">Highest</button><button data-o="low">Lowest</button></div><span class="cnt" id="sw-cnt"></span><button class="sw-x" id="sw-x" aria-label="Close">×</button></div>
     <div class="sw-feed" id="sw-feed"></div>
@@ -705,7 +746,8 @@ $('#theme-seg').addEventListener('click',e=>{const b=e.target.closest('button');
 applyLayout(curLayout());applyTheme(document.documentElement.dataset.theme||'normal');
 
 /* ---------- tabs ---------- */
-function show(v){$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['scan','card','recent','log','help'].forEach(x=>$('#v-'+x).hidden=x!==v);if(v==='recent')renderRecent();if(v==='log')setTimeout(()=>window.dispatchEvent(new Event('resize')),30);if(v==='help')renderHelper();window.scrollTo(0,0)}
+function show(v){$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===v));['scan','card','sealed','recent','log','help'].forEach(x=>$('#v-'+x).hidden=x!==v);
+  try{if(v==='sealed'&&SEALED.prod&&!$('#sp-view').hidden){document.documentElement.dataset.ccsKey=sKey();sRenderTabs()}else if(v==='card'&&card)document.documentElement.dataset.ccsKey=key()}catch{}if(v==='recent')renderRecent();if(v==='log')setTimeout(()=>window.dispatchEvent(new Event('resize')),30);if(v==='help')renderHelper();window.scrollTo(0,0)}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)show(b.dataset.v)});
 
 /* ---------- language ---------- */
@@ -1762,8 +1804,10 @@ function mergeTcg(old,neu){
 }
 function gotLive(k,s,payload){
   const cur=liveStore.get(k)||liveLoad(k)||{};if(cur[s]&&cur[s].at===payload.at)return;
-  if(s==='tcg')payload=mergeTcg(cur[s],payload);else if(payload.wide==null)payload={...payload,wide:wideOn()};
+  const sealedK=String(k).startsWith('sealed:');
+  if(s==='tcg'&&!sealedK)payload=mergeTcg(cur[s],payload);else if(payload.wide==null)payload={...payload,wide:wideOn()};
   cur[s]=payload;liveStore.set(k,cur);liveSave(k,cur);
+  if(sealedK){sealedGot(k,s,cur);return}
   if(s==='tcg'&&k===key()&&card&&card.lang==='ja'&&/[^\x00-\x7f]/.test(enName||card.name)&&payload.title){const t=payload.title.split(' - ')[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(t&&!/[^\x00-\x7f]/.test(t)){enName=t;$('#c-q').value=ebayQuery();renderLinks()}}
   if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;srcTab=s;renderSource(s);renderTabs();renderMath()}
 }
@@ -1780,7 +1824,7 @@ function fastFailed(k,why){fastWait=null;const blocked=/http(403|429)/.test(why)
   el.querySelector('.readbar').after(n);n.querySelector('[data-tab]').onclick=()=>readSource('tcg',links().tcg,true);
   n.querySelector('[data-retry]').onclick=()=>{ls.set('fastOff',0);readSource('tcg',links().tcg)}}
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='fastFail')fastFailed(d.key,d.error||'error')});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&helperOn()&&card)window.postMessage({ccs:'poll',key:key()},location.origin)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!helperOn())return;const k=!$('#v-sealed').hidden&&SEALED.prod?sKey():card?key():'';if(k)window.postMessage({ccs:'poll',key:k},location.origin)});
 
 const condCode=t=>{t=(t||'').toUpperCase();if(/NEAR MINT|\bNM\b/.test(t))return'NM';if(/LIGHTLY|\bLP\b/.test(t))return'LP';if(/MODERATELY|\bMP\b/.test(t))return'MP';if(/HEAVILY|\bHP\b/.test(t))return'HP';if(/DAMAGED|\bDMG\b/.test(t))return'DMG';return''};
 // TCGplayer rows say the printing too ("Lightly Played Reverse Holofoil"): keep only rows for the printing you picked
@@ -2406,9 +2450,9 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 
 /* ---------- helper status ---------- */
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
-new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
+new MutationObserver(()=>{try{if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 function renderHelper(){const v=document.documentElement.dataset.ccsHelper;
-  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.7.2'?' <b>An update (v1.7.2) is available: eBay sold dates now show for every sale (the slideshow too), including on eBay\'s phone layout.</b> <a href="chaundoo-scan-helper.user.js?v=1.7.2&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.7.2 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
+  $('#helper-status').innerHTML=v?`<div class="msg good">Helper is installed (v${esc(v)}). Open &amp; read will pull live comps.${v<'1.8.0'?' <b>An update (v1.8.0) is available: it reads sealed products (booster boxes, ETBs, packs…) on TCGplayer in the background, like cards.</b> <a href="chaundoo-scan-helper.user.js?v=1.8.0&t='+Date.now()+'" style="color:inherit;font-weight:800">Tap here to get it</a>, then Userscripts → Install. Check the page says @version 1.8.0 first.':''}</div>`:'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   $('#helper-dot').hidden=!!v}
 setTimeout(()=>$('#helper-dot').hidden=helperOn(),1500);
 getSets(S.lang).catch(()=>{});
@@ -2421,7 +2465,188 @@ getSets(S.lang).catch(()=>{});
 $('#pm-ready').addEventListener('click',async()=>{const b=$('#pm-ready');b.disabled=true;
   try{await loadPM(S.lang);$('#ocr-prog').hidden=true;b.hidden=true;pmStatus('Picture matcher is ready and saved on this device.','good')}
   catch(e){$('#ocr-prog').hidden=true;b.disabled=false;pmStatus(e.message==='nobuild'?'The card catalog is still being built. Try again in a bit.':'Download failed: '+esc(e.message),'bad')}});
-if(DEBUG)window.__ccs={embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
+/* ---------- sealed products (booster boxes, ETBs, packs, tins, collections…) ----------
+   index/sealed/en.json and ja.json are a weekly copy of every sealed product TCGplayer sells (scripts/build_specials.py).
+   Search by name, pick the product, then read TCGplayer (helper v1.8+: sales and listings in the background, no new tab),
+   eBay last sold and eBay listings, same as cards. Sealed has one condition, so there's no condition table or PSA option.
+   Comps are kept on this phone for 24 hours under the key sealed:<lang>:<productId>. */
+const SEALED={lang:S.lang==='ja'?'ja':'en',data:{},prod:null,live:{},tab:'tcg',results:[],shown:0,wait:null,timer:0};
+const sKey=()=>SEALED.prod?'sealed:'+SEALED.prod.lang+':'+SEALED.prod.pid:'';
+const sNorm=x=>' '+deacc(x).toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()+' ';
+const sStem=w=>w.length>3&&/s$/.test(w)&&!/ss$/.test(w)?w.slice(0,-1):w;
+const sWords=x=>sNorm(x).trim().split(' ').filter(Boolean).map(sStem);
+function sealedData(lang){
+  if(!SEALED.data[lang])SEALED.data[lang]=getJSON('index/sealed/'+lang+'.json',2).then(d=>{const g=d.groups||{};
+    d.rows=(d.items||[]).map(([pid,name,gid])=>{const set=g[gid]||'';return {pid,name,gid,set,lang,nw:sWords(name),gw:sWords(set),nn:sNorm(name)}});return d})
+    .catch(e=>{delete SEALED.data[lang];throw e});
+  return SEALED.data[lang]}
+// shorthand people type → TCGplayer's words
+const S_ABBR=[[/\betbs?\b/g,'elite trainer box'],[/\bpc\b/g,'pokemon center'],[/\bupc\b/g,'ultra premium collection'],[/\bspc\b/g,'super premium collection'],
+  [/\bbbs?\b|\bbbox\b/g,'booster box'],[/\bb ?n ?b\b|\bb and b\b/g,'build and battle'],[/\bbooster\s?pack\b/g,'booster pack']];
+const S_STOP=new Set(['pokemon','tcg','sealed','the','a','of','and','english','new','factory','japanese','japan','jp','jpn','product']);
+function sTokEq(q,w){if(q===w)return true;if(/^\d+$/.test(q)||/^\d+$/.test(w))return q.replace(/^0+/,'')===w.replace(/^0+/,'');
+  if(q.length>=3&&w.startsWith(q))return true;return q.length>=5&&w.length>=5&&lev(q,w)<=1}
+function sealedSearch(rows,raw){
+  let q=sNorm(raw);for(const[re,to]of S_ABBR)q=q.replace(re,to);
+  const toks=q.trim().split(' ').filter(Boolean).map(sStem).filter(t=>!S_STOP.has(t));if(!toks.length)return [];
+  const out=[];
+  for(const r of rows){let sc=0,ok=true;
+    for(const t of toks){if(r.nw.some(w=>sTokEq(t,w)))sc+=2;else if(r.gw.some(w=>sTokEq(t,w)))sc+=1;else{ok=false;break}}
+    if(!ok)continue;
+    if(r.nn.includes(' '+toks.join(' ')+' '))sc+=1.5;
+    sc-=r.nw.length*.04;if(/\bcase\b/.test(r.nn)&&!toks.includes('case'))sc-=.5;
+    out.push([r,sc])}
+  return out.sort((a,b)=>b[1]-a[1]||a[0].name.length-b[0].name.length).slice(0,200).map(x=>x[0])}
+const sImg=(pid,big)=>{const a=tcgImgUrls(pid,big);return `<img ${big?'':'loading="lazy" '}decoding="async" src="${esc(a[0])}" data-alts="${esc(a.slice(1).join('|'))}" alt="">`};
+function sRenderResults(keep){
+  const L=SEALED.results;if(!keep)SEALED.shown=12;
+  const el=$('#sp-results');const q=$('#sp-q-in').value.trim();
+  if(!q){sRenderRecent();return}
+  if(!L.length){el.innerHTML=`<p class="note">No sealed products match “${esc(q)}”. Try fewer words (set name + box, ETB, pack, tin, bundle…).</p>`;return}
+  el.innerHTML=`<div class="sub" style="margin:2px 0 8px">${L.length===200?'200+':L.length} match${L.length===1?'':'es'} · tap yours</div><div class="grid">${L.slice(0,SEALED.shown).map((r,i)=>`<button class="tile" data-sp="${i}"><div class="art sq">${sImg(r.pid)}</div><b>${esc(r.name)}</b><span class="sub">${esc(r.set)}</span></button>`).join('')}
+    ${L.length>SEALED.shown?`<button class="btn ghost" data-spmore style="grid-column:1/-1">Show ${Math.min(12,L.length-SEALED.shown)} more</button>`:''}</div>`}
+function sRenderRecent(){const r=ls.get('sealedRecent',[]).filter(x=>x.lang===SEALED.lang);
+  $('#sp-results').innerHTML=r.length?`<div class="sub" style="margin:2px 0 8px">Recently looked up</div><div class="grid">${r.map((x,i)=>`<button class="tile" data-sprec="${i}"><div class="art sq">${sImg(x.pid)}</div><b>${esc(x.name)}</b><span class="sub">${esc(x.set)}</span></button>`).join('')}</div>`
+    :'<p class="note">Type a product: set name + what it is (Evolving Skies booster box, 151 ETB, Crown Zenith tin, Terastal Festival booster box). Shorthand works: ETB, BB, UPC, PC (Pokémon Center).</p>'}
+async function sDoSearch(){const q=$('#sp-q-in').value.trim();if(!q){SEALED.results=[];sRenderResults();return}
+  let d;try{d=await sealedData(SEALED.lang)}catch(e){$('#sp-results').innerHTML=`<div class="msg bad">${/404/.test(e.message)?'The sealed product list is still being built (the weekly GitHub job makes it). Try again in a few minutes.':'Couldn\'t load the sealed product list ('+esc(e.message)+'). Check your connection and try again.'}</div>`;return}
+  if(q!==$('#sp-q-in').value.trim())return;SEALED.results=sealedSearch(d.rows,q);sRenderResults()}
+function sSetLang(l){SEALED.lang=l;$$('#sp-lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));sDoSearch()}
+function openSealed(r){
+  SEALED.prod={pid:r.pid,name:r.name,set:r.set,lang:r.lang||SEALED.lang};
+  let rec=ls.get('sealedRecent',[]).filter(x=>!(x.pid===r.pid&&x.lang===SEALED.prod.lang));rec.unshift({...SEALED.prod});ls.set('sealedRecent',rec.slice(0,24));
+  const k=sKey();SEALED.live=liveStore.get(k)||liveLoad(k)||{};liveStore.set(k,SEALED.live);document.documentElement.dataset.ccsKey=k;
+  SEALED.tab='tcg';$('#sp-search').hidden=true;$('#sp-view').hidden=false;
+  const p=SEALED.prod;
+  $('#sp-art').innerHTML=sImg(p.pid,true);$('#sp-name').textContent=p.name;
+  $('#sp-set').textContent=[p.set,p.lang==='ja'?'Japanese':'English','Sealed'].filter(Boolean).join(' · ');
+  $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();window.scrollTo(0,0)}
+function sCloseView(){$('#sp-view').hidden=true;$('#sp-search').hidden=false;if(!$('#sp-q-in').value.trim())sRenderRecent()}
+// eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC)
+function sQuery(){const p=SEALED.prod;if(!p)return '';
+  let n=' '+deacc(p.name).replace(/^\s*[A-Za-z]{1,5}\d{0,3}(\.\d)?[a-z]?\s*:\s*/,'').toLowerCase().replace(/[()\[\]]/g,' ').replace(/&/g,' ').replace(/[:,–—/]/g,' ').replace(/\s-\s/g,' ').replace(/\s+/g,' ')+' ';
+  n=n.replace(/ pokemon center /g,' (center,pc) ').replace(/ elite trainer box(es)? /g,' (elite,etb) ').replace(/ ultra premium collection /g,' (premium,upc) ').replace(/ super premium collection /g,' (premium,spc) ')
+    .replace(/ build (and|&)? ?battle (box|kit)? /g,' (build,prerelease) ');
+  n=n.replace(/ (pokemon|tcg|the|of|and|with|exclusive|set|product|english|sealed|trading card game) /g,' ').replace(/ (pokemon|tcg|the|of|and|with|exclusive|set) /g,' ');
+  return (n.trim().replace(/\s+/g,' ')+(p.lang==='ja'?' japanese':'')).trim()}
+const S_EX=' -empty -opened -proxy -custom -psa -cgc -bgs -digital';
+function sLinks(){const p=SEALED.prod;const q=$('#sp-ebq').value.trim()||sQuery();
+  return {tcg:'https://www.tcgplayer.com/product/'+p.pid+(p.lang==='ja'?'?Language=Japanese':'?Language=English'),
+    ebaySold:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+S_EX)+'&LH_Sold=1&LH_Complete=1&_sop=13&ul_noapp=1#ul_noapp',
+    ebayList:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+S_EX)+'&LH_BIN=1&_sop=15&ul_noapp=1#ul_noapp',
+    pc:'https://www.pricecharting.com/search-products?type=prices&q='+encodeURIComponent(p.name+(p.lang==='ja'?' japanese':''))}}
+function sRenderLinks(){const L=sLinks();
+  $('#sp-links').innerHTML=`<a class="btn" href="${esc(L.tcg)}" target="_blank" rel="noopener">Open TCGplayer <small>product</small></a>
+  <a class="btn" href="go.html?u=${encodeURIComponent(L.ebaySold)}" target="_blank" rel="noopener">Open eBay sold <small>sealed</small></a>
+  <a class="btn" href="go.html?u=${encodeURIComponent(L.ebayList)}" target="_blank" rel="noopener">Open eBay listings <small>Buy It Now</small></a>
+  <a class="btn" href="${esc(L.pc)}" target="_blank" rel="noopener">PriceCharting <small>extra check</small></a>`}
+/* eBay: what counts. Titles are checked against the product type, so a booster pack doesn't count for a booster box,
+   a case doesn't count for one box, and empty / opened boxes, graded cards, single cards and lots are left out.
+   Big and small prices stay in (you use them with vendors); tap Don't count / Count it to change any one. */
+function sTypeRules(name){const n=sNorm(name);const R=[];
+  const has=re=>re.test(n);
+  if(has(/ elite trainer box /))R.push([/\b(elite|etb)\b/,'doesn\'t say Elite Trainer Box / ETB']);
+  else if(has(/ half booster box /))R.push([/\bhalf\b/,'not a half booster box']);
+  else if(has(/ booster box /)){R.push([/\b(box|display)\b/,'not a box']);R.push([null,'a half booster box',/\bhalf\b/])}
+  else if(has(/ booster bundle /))R.push([/\bbundle\b/,'not a booster bundle']);
+  else if(has(/ (booster|sleeved) pack /)||has(/ pack /)&&!has(/ (box|bundle|blister|collection|tin) /))R.push([null,'a box or bundle, not packs',/\b(booster box|etb|elite trainer|bundle|display)\b/]);
+  if(has(/ mini tin /))R.push([/\bmini\b/,'not a mini tin']);else if(has(/ tin /))R.push([/\btins?\b/,'not a tin'],[null,'a mini tin',/\bmini\b/]);
+  if(has(/ blister /))R.push([/\b(blister|pack|booster)\b/,'not a blister']);
+  if(has(/ pokemon center /))R.push([/\b(center|pc)\b/,'not the Pokémon Center version']);
+  else if(has(/ (elite trainer box|etb) /))R.push([null,'Pokémon Center version',/\b(pokemon center|pc etb|pc exclusive)\b/]);
+  if(!has(/ case /))R.push([null,'a whole case',/\bcase\b(?! fresh)/,/\b(case fresh|from (a |the )?case|case pulled|fresh case)\b/]);
+  return R}
+function sWhy(r,rules,lang){const t=' '+deacc(r.title||'').toLowerCase()+' ';
+  if(/\b(empty|opened|open box|no packs|box only|wrapper|wrappers|resealed|repack|repacks|proxy|custom|digital|online)\b/.test(t))return 'empty / opened / not factory sealed';
+  if(/\b(psa|bgs|cgc|sgc|beckett|graded)\b/.test(t))return 'a graded card';
+  if(titleNums(t).length&&!/\b(sealed|factory)\b/.test(t)||/\b(pull|pulled|pulls)\b/.test(t))return 'a single card';
+  const lot=t.match(/\blot\b|\b(\d+)\s?x\b|\bx\s?(\d+)\b|\bset of \d+/);if(lot&&!(lot[1]==='1'||lot[2]==='1')&&!/\b(\d+)\s?x\b|\bx\s?\d+\b/.test(sNorm(SEALED.prod.name)))return 'a lot of several';
+  if(lang==='en'&&/\b(japanese|japan|jp|jpn|korean|chinese|simplified|thai|indonesian)\b/.test(t))return 'another language';
+  if(lang==='ja'&&!/\b(japanese|japan|jp|jpn)\b/.test(t))return 'doesn\'t say Japanese';
+  for(const[need,why,ban,unless]of rules){if(need&&!need.test(t))return why;if(ban&&ban.test(t)&&!(unless&&unless.test(t)))return why}
+  return ''}
+const sOvId=r=>ebayId(r.url||'')||String(r.title||'')+'|'+r.price;
+function sFilter(items){const rules=sTypeRules(SEALED.prod.name),ov=(ls.get('sealedOv',{})[sKey()])||{};const list=[],out=[];
+  for(const r of items||[]){if(!(r.price>0))continue;const o=ov[sOvId(r)];const why=sWhy(r,rules,SEALED.prod.lang);
+    if(o==='in'||(!why&&o!=='out'))list.push(r);else out.push([r,o==='out'?'left out by you':why])}
+  return {list,out,ov}}
+function sSetOv(id,v){const a=ls.get('sealedOv',{}),k=sKey();const o=a[k]||{};if(v)o[id]=v;else delete o[id];if(Object.keys(o).length)a[k]=o;else delete a[k];ls.set('sealedOv',a);sRenderAll()}
+const sTot=r=>r.price+(r.ship||0);
+function sTcgRows(d){return (d.sales||[]).filter(r=>r.price>0)}
+function sStat(s){const d=SEALED.live[s];if(!d)return 'Not read';
+  if(s==='tcg'){const m=median(sTcgRows(d).map(r=>r.price));return m!=null?money(m):d.market!=null?'mkt '+money(d.market):timeAgo(d.at)}
+  const f=sFilter(d.items).list;if(!f.length)return timeAgo(d.at);const pr=f.map(sTot);return s==='ebaySold'?f.length+' · '+money(median(pr)):'from '+money(Math.min(...pr))}
+function sRenderTabs(){if(!SEALED.prod)return;
+  $('#sp-stabs').innerHTML=Object.keys(SRC).map(s=>`<button class="stab ${s===SEALED.tab?'on':''}" role="tab" aria-selected="${s===SEALED.tab}" data-sstab="${s}"><b>${SRC[s].title}</b><small class="${SEALED.live[s]?'ok':''}">${esc(sStat(s))}</small></button>`).join('');
+  for(const s of Object.keys(SRC))$('#sp-src-'+s).hidden=s!==SEALED.tab;
+  $('#sp-helper').textContent=helperOn()?'Helper on ✓':'Helper not installed'}
+function sRenderAll(){for(const s of Object.keys(SRC))sRenderSrc(s);sRenderTabs()}
+const S_HINT={tcg:'Reads this product\'s TCGplayer sales history and cheapest listings (sealed has one condition: Unopened). With helper v1.8 it happens in the background in about a second, no new tab.',
+  ebaySold:'Sealed copies that actually sold on eBay. Empty or opened boxes, graded cards, single cards, lots, cases, other languages and other product types (a pack when you picked a box…) are left out, each with the reason.',
+  ebayList:'Cheapest Buy It Now listings right now: the ceiling a buyer would pay.'};
+function sRenderSrc(s){const el=$('#sp-src-'+s);const d=SEALED.live[s];
+  const body=!d?`<p class="note">${esc(S_HINT[s])}</p>`:s==='tcg'?sTcgTable(d):sEbayTable(d,s);
+  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-sread="${s}">${d?'↻ Read again':esc(SRC[s].btn)}</button><button class="btn" data-spaste="${s}">Paste</button>
+   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · kept on this phone for 24 hours':(s==='tcg'&&fastOn()&&!fastPaused()?'Reads in the background, no new tab.':'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}</span></div>
+   <div class="paste" hidden><textarea rows="4" placeholder="On the ${s==='tcg'?'TCGplayer sales history':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${s}">Use pasted text</button></div></div>${body}`}
+function sTcgTable(d){
+  const rows=sTcgRows(d),lst=(d.listings||[]).filter(r=>r.price>0).slice().sort((a,b)=>sTot(a)-sTot(b));
+  const now=Date.now(),r30=rows.filter(r=>{const t=saleTime(r.date);return t&&now-t<=30*864e5});
+  const md=median(rows.map(r=>r.price)),m30=r30.length>=3?median(r30.map(r=>r.price)):null,lo=lst.length?sTot(lst[0]):null;
+  let h='';const u=String(d.url||'');
+  if(u)h+=`<p class="note" style="margin:0 0 8px">Read from: <a href="${esc(u)}" target="_blank" rel="noopener" style="font-weight:700">${esc(d.title||('TCGplayer product '+SEALED.prod.pid))} ↗</a></p>`;
+  if(!d.sealed&&rows.some(r=>/near mint|lightly|moderately|heavily|damaged/i.test(r.cond)))h+='<p class="msg bad" style="margin:0 0 8px">These sales have card conditions (NM, LP…), so this looks like a single card\'s page, not this sealed product.</p>';
+  h+=`<table class="t ctable"><tr><th>Sales</th><th class="r">Median sold</th><th class="r">Last 30 days</th><th class="r">Last sold</th><th class="r">Cheapest listed</th></tr>
+   <tr><td class="c"><b>${rows.length||'—'}</b></td><td class="r"><b>${md!=null?money(md):'—'}</b></td><td class="r">${m30!=null?money(m30)+`<div class="sub">${r30.length} sales</div>`:'—'}</td><td class="r">${rows.length?money(rows[0].price)+`<div class="sub">${esc(rows[0].date)}</div>`:'—'}</td><td class="r">${lo!=null?money(lo)+'<div class="sub">with ship</div>':'—'}</td></tr></table>`;
+  if(d.market!=null)h+=`<p class="note">TCGplayer market price: <b>${money(d.market)}</b></p>`;
+  if(m30!=null&&md!=null&&m30>md*1.1)h+=`<p class="msg info" style="margin:6px 0">Recent sales are running ${Math.round((m30/md-1)*100)}% above the overall median: the price is climbing.</p>`;
+  if(rows.length)h+=`<details style="margin-top:8px"><summary>All ${rows.length} sales</summary><table class="t" style="margin-top:6px"><tr><th>Date</th><th>Cond</th><th class="r">Qty</th><th class="r">Price</th></tr>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.cond||'Unopened')}${r.note?`<div class="sub">${esc(r.note)}</div>`:''}</td><td class="r">${esc(r.qty||1)}</td><td class="r"><b>${money(r.price)}</b></td></tr>`).join('')}</table></details>`;
+  else h+='<p class="note">No sales came through. Tap Read again, or open TCGplayer and use Paste.</p>';
+  if(lst.length)h+=`<details style="margin-top:8px"><summary>${lst.length} cheapest listings</summary><table class="t" style="margin-top:6px"><tr><th>Seller</th><th class="r">Price + ship</th></tr>${lst.map(r=>`<tr><td class="sub">${esc(r.seller||'')}</td><td class="r"><b>${money(sTot(r))}</b>${r.ship?`<div class="sub">${money(r.price)} + ${money(r.ship)}</div>`:''}</td></tr>`).join('')}</table></details>`;
+  return h}
+function sEbayTable(d,s){const items=d.items||[];if(!items.length)return '<p class="note">No listings came through. Edit the eBay search words below if the search was too narrow.</p>';
+  const f=sFilter(items);const pr=f.list.map(sTot);
+  const head=`<tr><th></th><th>Title</th>${s==='ebaySold'?'<th>Sold</th>':''}<th class="r">Price</th></tr>`;
+  const row=(r,why)=>`<tr class="${why?'dim':''}"><td>${r.img?`<img class="thumb" loading="lazy" src="${esc(r.img)}" alt="">`:''}</td><td><div class="ttl">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}</div>${r.bo?'<div class="sub" style="color:var(--gold-ink)">Best offer accepted: real price may be lower</div>':''}${why?`<div class="why">${esc(why)}</div>${f.ov[sOvId(r)]?`<button class="lnk" data-sov="${esc(sOvId(r))}">undo</button>`:`<button class="lnk" data-sov="${esc(sOvId(r))}" data-v="in">＋ Count it</button>`}`:f.ov[sOvId(r)]==='in'?`<div class="sub">Counted by you · <button class="lnk" data-sov="${esc(sOvId(r))}">undo</button></div>`:`<button class="lnk sub" data-sov="${esc(sOvId(r))}" data-v="out">Don't count</button>`}</td>${s==='ebaySold'?`<td class="sub" style="white-space:nowrap">${esc(shortDate(r.date))}</td>`:''}<td class="r"><b>${money(r.price)}</b>${r.ship?`<div class="sub">+${money(r.ship)}</div>`:''}</td></tr>`;
+  const sum=pr.length?(s==='ebaySold'?`<table class="t ctable"><tr><th>Sold</th><th class="r">Median</th><th class="r">Low</th><th class="r">High</th><th class="r">Last sold</th></tr><tr><td class="c"><b>${pr.length}</b></td><td class="r"><b>${money(median(pr))}</b></td><td class="r">${money(Math.min(...pr))}</td><td class="r">${money(Math.max(...pr))}</td><td class="r">${money(sTot(f.list[0]))}<div class="sub">${esc(shortDate(f.list[0].date))}</div></td></tr></table>`
+    :`<table class="t ctable"><tr><th>Listed</th><th class="r">Cheapest</th><th class="r">Median</th></tr><tr><td class="c"><b>${pr.length}</b></td><td class="r"><b>${money(Math.min(...pr))}</b></td><td class="r">${money(median(pr))}</td></tr></table>`)+'<p class="note">Prices include shipping.</p>':'';
+  return `${sum}${f.list.length?`<table class="t">${head}${f.list.map(r=>row(r,'')).join('')}</table>`:'<p class="note">None of these match the product closely enough. Check the left-out list below, or edit the eBay search words.</p>'}
+    ${f.out.length?`<details style="margin-top:8px"><summary class="sub">${f.out.length} left out. Each one says why; tap ＋ Count it if it really is this product</summary><table class="t" style="margin-top:6px">${head}${f.out.map(([r,w])=>row(r,w)).join('')}</table></details>`:''}`}
+function sRead(s,forceTab){const p=SEALED.prod;if(!p)return;const k=sKey(),L=sLinks(),url=L[s];
+  if(s==='tcg'&&!forceTab&&fastOn()&&!fastPaused()){SEALED.wait={k,at:Date.now()};
+    const b=$('#sp-src-tcg [data-sread]');if(b){b.disabled=true;b.textContent='Reading…'}
+    window.postMessage({ccs:'fastTcg',key:k,productId:String(p.pid),ptype:'',url,sealed:true},location.origin);
+    setTimeout(()=>{if(SEALED.wait&&SEALED.wait.k===k&&Date.now()-SEALED.wait.at>=19e3)sFastFailed(k,'timeout')},20e3);return}
+  if(helperOn())window.postMessage({ccs:'pending',key:k,source:s,url,label:p.name,productId:s==='tcg'?String(p.pid):null,pick:false,printing:'',ptype:'',first:false,cond:'',num:'',sealed:true},location.origin);
+  else if(!sessionStorage.getItem('ccs.nohelper')){sessionStorage.setItem('ccs.nohelper','1');setTimeout(()=>alert('Helper not installed, so the page will just open. Copy the page and use Paste, or set up the helper on the Helper tab.'),50)}
+  window.open(/ebay\.com/.test(url)?'go.html?u='+encodeURIComponent(url):url,'_blank','noopener')}
+function sFastFailed(k,why){SEALED.wait=null;const blocked=/http(403|429)/.test(why);if(blocked)ls.set('fastOff',Date.now()+36e5);if(k!==sKey())return;sRenderSrc('tcg');
+  const el=$('#sp-src-tcg');const n=document.createElement('div');n.className='msg bad';n.style.marginTop='8px';
+  n.innerHTML=`Background read didn't work (${esc(why)}).${blocked?' TCGplayer is turning away background reads, so for the next hour Read opens the page instead.':''} <button class="btn sm dark" data-sread-tab>Open TCGplayer &amp; read the page</button>`;
+  el.querySelector('.readbar').after(n);n.querySelector('[data-sread-tab]').onclick=()=>sRead('tcg',true)}
+function sealedGot(k,s,cur){if(s==='tcg'&&SEALED.wait&&SEALED.wait.k===k)SEALED.wait=null;if(k!==sKey())return;SEALED.live=cur;SEALED.tab=s;sRenderSrc(s);sRenderTabs()}
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='fastFail'&&String(d.key||'').startsWith('sealed:'))sFastFailed(d.key,d.error||'error')});
+$('#sp-stabs').addEventListener('click',e=>{const b=e.target.closest('[data-sstab]');if(!b)return;SEALED.tab=b.dataset.sstab;sRenderTabs()});
+$('#sp-view').addEventListener('click',e=>{const t=e.target;
+  const rd=t.closest('[data-sread]');if(rd){sRead(rd.dataset.sread);return}
+  const ps=t.closest('[data-spaste]');if(ps){const p=ps.closest('.spane').querySelector('.paste');p.hidden=!p.hidden;return}
+  const pr=t.closest('[data-sparse]');if(pr){const s=pr.dataset.sparse;const txt=pr.closest('.spane').querySelector('textarea').value;
+    const r=s==='tcg'?parseTcgText(txt):s==='ebaySold'?parseEbaySoldText(txt):parseEbayListText(txt);
+    if(!r.sales&&!r.items||((r.sales||r.items).length===0&&!(r.listings||[]).length)){alert('Couldn\'t find prices in that text. Make sure you copied the whole page.');return}
+    gotLive(sKey(),s,{...r,sealed:true,at:Date.now(),via:'paste'});return}
+  const ov=t.closest('[data-sov]');if(ov){sSetOv(ov.dataset.sov,ov.dataset.v||null);return}
+  if(t.closest('#sp-back'))sCloseView()});
+$('#sp-results').addEventListener('click',e=>{if(e.target.closest('[data-spmore]')){SEALED.shown+=12;const y=scrollY;sRenderResults(true);scrollTo(0,y);return}
+  const a=e.target.closest('[data-sp]');if(a){openSealed(SEALED.results[+a.dataset.sp]);return}
+  const b=e.target.closest('[data-sprec]');if(b){const r=ls.get('sealedRecent',[]).filter(x=>x.lang===SEALED.lang)[+b.dataset.sprec];if(r)openSealed(r)}});
+$('#sp-q-in').addEventListener('input',()=>{clearTimeout(SEALED.timer);SEALED.timer=setTimeout(sDoSearch,250)});
+$('#sp-q-in').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(SEALED.timer);sDoSearch();e.target.blur()}});
+$('#sp-q-in').addEventListener('focus',()=>{sealedData(SEALED.lang).catch(()=>{})},{once:true});
+$('#sp-lang').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sSetLang(b.dataset.l)});
+$('#sp-ebq').addEventListener('change',()=>sRenderLinks());
+$$('#sp-lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===SEALED.lang));sRenderRecent();
+
+if(DEBUG)window.__ccs={sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
   get live(){return live},renderMath,renderSources,renderMatches,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};

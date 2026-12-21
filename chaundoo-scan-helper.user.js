@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.7.2
+// @version      1.8.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -24,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.7.2';
+  const VER = '1.8.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -87,14 +87,35 @@
     return out;
   }
   async function apiListings(http, pid, condName) {
+    const term = { sellerStatus: 'Live', channelId: 0 }; if (condName) term.condition = [condName];
     const j = await http('POST', 'https://mp-search-api.tcgplayer.com/v1/product/' + pid + '/listings', {
-      filters: { term: { sellerStatus: 'Live', channelId: 0, condition: [condName] }, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
+      filters: { term, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
       from: 0, size: 12, sort: { field: 'price+shipping', order: 'asc' }, context: { shippingCountry: 'US', cart: {} }, aggregations: ['listingType']
     });
     return ((j && j.results && j.results[0] && j.results[0].results) || []);
   }
   // Same shape the page reader sends, so Card Scan needs no new parsing: cond = "Lightly Played Holofoil", note = listing title.
-  async function fastTcg(http, pid, ptype) {
+  // Sealed products (booster boxes, ETBs, packs…) have one condition, "Unopened": one sales history and one listings list.
+  async function fastSealed(http, pid) {
+    const t0 = Date.now();
+    const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
+    const [sr, lr, pp, det] = await Promise.all([
+      settle(apiSales(http, pid, 0)),
+      settle(apiListings(http, pid, 'Unopened').then(v => v.length ? v : apiListings(http, pid, null))),
+      settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints')),
+      settle(http('GET', 'https://mp-search-api.tcgplayer.com/v2/product/' + pid + '/details'))
+    ]);
+    if (!sr.ok && !lr.ok) throw (sr.e || new Error('no data'));
+    const sales = (sr.ok ? sr.v : []).map(s => ({ date: shortDate(s.orderDate), cond: (s.condition || 'Unopened').trim(), note: s.listingType && !/^(all|normal)$/i.test(s.listingType) ? String(s.listingType).replace(/([a-z])([A-Z])/g, '$1 $2') : '', qty: s.quantity || 1, price: +s.purchasePrice || null, t: Date.parse(s.orderDate) || 0 }))
+      .filter(s => s.price).sort((a, b) => b.t - a.t);
+    sales.forEach(s => delete s.t);
+    const listings = (lr.ok ? lr.v : []).map(l => ({ price: +l.price || null, ship: +(l.shippingPrice != null ? l.shippingPrice : l.sellerShippingPrice) || 0, cond: (l.condition || 'Unopened').trim(), seller: l.sellerName || '' })).filter(l => l.price);
+    const market = pp.ok && Array.isArray(pp.v) && pp.v.length && pp.v[0].marketPrice != null ? +pp.v[0].marketPrice : null;
+    const dv = det.ok && det.v ? (det.v.results ? det.v.results[0] : det.v) || {} : {};
+    return { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', sealed: true, market, recent: sales.length ? sales[0].price : null, sales, listings, conds: [], fast: true, ms: Date.now() - t0 };
+  }
+  async function fastTcg(http, pid, ptype, sealed) {
+    if (sealed) return fastSealed(http, pid);
     const t0 = Date.now();
     const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
     const [all, ...rest] = await Promise.all([
@@ -151,7 +172,7 @@
       if (d.ccs === 'fastTcg' && gmx && /^\d+$/.test(String(d.productId || ''))) {
         // background read: no TCGplayer tab opens
         try {
-          const out = await fastTcg(gmHttp, d.productId, d.ptype || '');
+          const out = await fastTcg(gmHttp, d.productId, d.ptype || '', !!d.sealed);
           if (!out.sales.length && !out.listings.length) throw new Error('empty');
           const all = await get('results', {});
           for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
@@ -165,7 +186,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', first: !!d.first, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', first: !!d.first, sealed: !!d.sealed, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -371,6 +392,18 @@
       const out = await readTcgPage();
       if (!out.sales.length && !out.listings.length && out.market == null) { status('Couldn\'t find prices yet. Wait for the page to load, then tap Read this page.'); return; }
       await save({ ...out, conds: [condOf(here)] });
+      return;
+    }
+    // sealed product: one read (no conditions to step through), from the data feeds or else the page itself
+    const pend = await get('pending_tcg', null);
+    if (pid && pend && pend.sealed && Date.now() - pend.at < PENDING_MAX) {
+      status('Reading sealed product…');
+      let out = null;
+      try { out = await fastSealed(pageHttp, pid); } catch (e) { out = null; }
+      if (!out || (!out.sales.length && !out.listings.length)) { out = { ...(await readTcgPage()), sealed: true, conds: [] }; }
+      out.title = txt(document.querySelector('h1')) || out.title;
+      if (!out.sales.length && !out.listings.length && out.market == null) { status('Couldn\'t find prices yet. Wait for the page to load, then tap Read this page.'); return; }
+      if (await save(out)) status('Read ' + out.sales.length + ' sales and ' + out.listings.length + ' listings ✓ Sent to Card Scan');
       return;
     }
     // fast way: every condition at once from TCGplayer's own data feeds, no page reloads (Card Scan sorts out the printing)
