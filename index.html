@@ -641,6 +641,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
           <div class="seg" id="sp-lang"><button data-l="en">English</button><button data-l="ja">Japanese</button></div>
         </div>
         <button class="btn primary big" id="sp-snap" style="width:100%;margin-bottom:10px">📷 Snap a box, pack or bundle</button><input id="sp-cam" type="file" accept="image/*" capture="environment" hidden>
+        <div class="sub" style="margin:-4px 0 10px">Fill the photo with the front of the package, straight on. Matches by picture, then checks the printed set name.</div>
         <div id="sp-scan-msg"></div>
         <label class="field"><span>Or type it: booster box, ETB, pack, tin, bundle, collection…</span><input id="sp-q-in" type="search" placeholder="Evolving Skies booster box" autocomplete="off" enterkeyhint="search"></label>
       </div>
@@ -2714,7 +2715,7 @@ $$('#sp-lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===SEALED.la
    Matches the photo by picture against TCGplayer's product pictures (index/sealed/{lang}.bin, built weekly by
    scripts/build_sealed_index.py with the same picture model as cards), and reads the big printed words (set name,
    "Elite Trainer Box"…) to break ties between products that look alike. Picture first, words as the tiebreaker. */
-const SP={idx:{},info:null};
+const SP={idx:{},info:null},SP_HUB=0; // hub correction tested in scripts/eval_sealed.py: no gain, so off
 async function sealedPicInfo(){if(SP.info)return SP.info;
   SP.info=await fetch('index/sealed/pics.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)||ls.get('sealedPicInfo',null);
   if(SP.info)ls.set('sealedPicInfo',SP.info);return SP.info}
@@ -2733,7 +2734,8 @@ function sSquare(img){const W=img.naturalWidth||img.width,H=img.naturalHeight||i
 async function sPicScores(sq,lang){const {vec,meta}=SP.idx[lang];
   const crops=[[0,0,1,1],[.08,.08,.84,.84],[.16,.16,.68,.68],[.25,.2,.5,.6]];const qs=[];for(const cr of crops)qs.push(await embed(sq,cr,'sealed'));
   const out=new Map();
-  for(const [pid,start,cnt] of meta){let best=-9;for(let r=start;r<start+cnt;r++){const o=r*128;for(const q of qs){let d=0;for(let j=0;j<128;j++)d+=q[j]*vec[o+j];if(d>best)best=d}}out.set(pid,best/127)}
+  // minus part of each product's "hub" score (how much it looks like everything), so plain cases and displays don't win every photo
+  for(const [pid,start,cnt,hub] of meta){let best=-9;for(let r=start;r<start+cnt;r++){const o=r*128;for(const q of qs){let d=0;for(let j=0;j<128;j++)d+=q[j]*vec[o+j];if(d>best)best=d}}out.set(pid,best/127-SP_HUB*(hub||0))}
   return out}
 const S_GENERIC=new Set(['pokemon','booster','box','pack','packs','elite','trainer','collection','bundle','tin','tins','display','premium','special','sealed','sleeved','blister','three','case','the','and','with','edition','set','trading','card','game','cards','center','exclusive','mini','build','battle','deck','theme','ultra','super','figure','pin','poster','binder','ex','gx','v','vmax','vstar','international','version','english']);
 function sOcrWords(text){return [...new Set(deacc(text).toLowerCase().replace(/[^a-z0-9 \n]+/g,' ').split(/\s+/).filter(w=>w.length>=3&&!/^\d+$/.test(w)))]}
@@ -2752,17 +2754,17 @@ async function sealedScan(file){const status=t=>{$('#sp-scan-msg').innerHTML=t?`
   // words on the package (runs alongside the picture match)
   const textP=(async()=>{try{const w=await getWorker();ocrLogger=null;
     const a=await ocr(w,prep(flat,0,0,1,1,1400,false),'sparse');const b=await ocr(w,prep(flat,0,0,1,.5,1400,true),'sparse');return sOcrWords(a+' '+b)}catch{return []}})();
-  let pics=null;
-  try{if(await loadSealedPM(lang,t=>status(t))){status('Matching the picture…');pics=await sPicScores(sq,lang)}}catch(e){pics=null}
+  let pics=null,pmWhy='the picture matcher is still being set up';
+  try{if(await loadSealedPM(lang,t=>status(t))){status('Matching the picture…');pics=await sPicScores(sq,lang)}}catch(e){pics=null;pmWhy='the picture matcher couldn\'t load: check your connection'}
   status('Reading the words on the package…');const words=await textP;
   const scored=[];
   for(const r of data.rows){const p=pics?pics.get(r.pid):null;const ts=words.length?sTextScore(r,words):0;
     if(pics&&p==null&&ts<.5)continue;const sc=(p!=null?p:0)+(pics?.18:1)*ts;if(!pics&&ts<.34)continue;scored.push([r,sc,p,ts])}
   scored.sort((a,b)=>b[1]-a[1]);SEALED.results=scored.slice(0,40).map(x=>x[0]);SEALED.scanList=scored.slice(0,200).map(x=>x[0]);SEALED.scan={words,pics:!!pics,best:scored[0]};
   const read=words.filter(w=>!S_GENERIC.has(w)&&data.rows.some(r=>r.gw.includes(w)||r.nw.includes(w))).slice(0,6);
-  if(!SEALED.results.length){status('');$('#sp-results').innerHTML=`<div class="msg bad">Couldn't match that photo${pics?'':' (the picture matcher is still being set up, so this used the printed words only)'}. Try straight on, filling the frame with the front of the package, or type the name.</div>`;return}
+  if(!SEALED.results.length){status('');$('#sp-results').innerHTML=`<div class="msg bad">Couldn't match that photo${pics?'':' ('+pmWhy+', so this used the printed words only)'}. Try straight on, filling the frame with the front of the package, or type the name.</div>`;return}
   status('');SEALED.shown=12;
-  const head=`<div class="row" style="gap:10px;align-items:center;margin:2px 0 8px"><img src="${flat.toDataURL('image/jpeg',.7)}" alt="Your photo" style="width:56px;height:56px;object-fit:cover;border-radius:8px"><div class="sub">${pics?'Best picture matches':'Matches from the words on the package (picture matcher still being set up)'}${read.length?' · read: '+esc(read.join(' ')):''}. Tap yours, or type below to narrow down.</div></div>`;
+  const head=`<div class="row" style="gap:10px;align-items:center;margin:2px 0 8px"><img src="${flat.toDataURL('image/jpeg',.7)}" alt="Your photo" style="width:56px;height:56px;object-fit:cover;border-radius:8px"><div class="sub">${pics?'Best picture matches':'Matches from the words on the package ('+pmWhy+')'}${read.length?' · read: '+esc(read.join(' ')):''}. Tap yours, or type below to narrow down.</div></div>`;
   sRenderResults(true,head)}
 $('#sp-snap').addEventListener('click',()=>$('#sp-cam').click());
 $('#sp-cam').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)sealedScan(f)});
