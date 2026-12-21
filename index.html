@@ -2522,9 +2522,10 @@ function openSealed(r){
   $('#sp-set').textContent=[p.set,p.lang==='ja'?'Japanese':'English','Sealed'].filter(Boolean).join(' · ');
   $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();window.scrollTo(0,0)}
 function sCloseView(){$('#sp-view').hidden=true;$('#sp-search').hidden=false;if(!$('#sp-q-in').value.trim())sRenderRecent()}
-// eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC)
+// eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC).
+// TCGplayer's [Glaceon/Vaporeon…] and (Exclusive) notes are dropped: sellers rarely type them, so they'd hide real sales.
 function sQuery(){const p=SEALED.prod;if(!p)return '';
-  let n=' '+deacc(p.name).replace(/^\s*[A-Za-z]{1,5}\d{0,3}(\.\d)?[a-z]?\s*:\s*/,'').toLowerCase().replace(/[()\[\]]/g,' ').replace(/&/g,' ').replace(/[:,–—/]/g,' ').replace(/\s-\s/g,' ').replace(/\s+/g,' ')+' ';
+  let n=' '+deacc(p.name).replace(/^\s*[A-Za-z]{1,5}\d{0,3}(\.\d)?[a-z]?\s*:\s*/,'').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g,' ').replace(/&/g,' ').replace(/[:,–—/]/g,' ').replace(/\s-\s/g,' ').replace(/\s+/g,' ')+' ';
   n=n.replace(/ pokemon center /g,' (center,pc) ').replace(/ elite trainer box(es)? /g,' (elite,etb) ').replace(/ ultra premium collection /g,' (premium,upc) ').replace(/ super premium collection /g,' (premium,spc) ')
     .replace(/ build (and|&)? ?battle (box|kit)? /g,' (build,prerelease) ');
   n=n.replace(/ (pokemon|tcg|the|of|and|with|exclusive|set|product|english|sealed|trading card game) /g,' ').replace(/ (pokemon|tcg|the|of|and|with|exclusive|set) /g,' ');
