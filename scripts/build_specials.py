@@ -84,10 +84,15 @@ def tkey(name):
 NOT_SEALED = re.compile(r'\bcode card\b|^code\b|online code|^(basic\s+)?[a-z]+\s+energy$|^energy\b.*\benergy$', re.I)
 
 
+CARD_FIELDS = {'Number', 'Rarity', 'HP', 'Card Type', 'CardType', 'Stage', 'Attack 1', 'Weakness', 'RetreatCost', 'Retreat Cost'}
+
+
 def sealed_row(p, gid):
     """[productId, name, groupId] for a sealed product, else None. Called only for products with no card number."""
     name = re.sub(r'\s+', ' ', p.get('name') or '').strip()
     if not name or NOT_SEALED.search(name): return None
+    # old Japanese cards (and a few English promos) have no number on TCGplayer, but singles still carry card fields
+    if any(e.get('name') in CARD_FIELDS and e.get('value') for e in p.get('extendedData') or []): return None
     return [p['productId'], name, gid]
 
 
