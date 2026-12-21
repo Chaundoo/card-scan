@@ -22,10 +22,10 @@ def pic(pid):
     return Image.open(io.BytesIO(r.content)).convert('RGB') if r.ok else None
 
 
-def fake_photo(im, bg):
+def fake_photo(im, bg, framed=False):
     W, H = 600, 800
-    canvas = bg.resize((W, H)).filter(ImageFilter.GaussianBlur(6))
-    sc = random.uniform(.55, .9) * min(W / im.width, H / im.height)
+    canvas = Image.new('RGB', (W, H), tuple(random.randint(40, 200) for _ in range(3))) if framed else bg.resize((W, H)).filter(ImageFilter.GaussianBlur(6))
+    sc = random.uniform(.8, .97 if framed else .9) * min(W / im.width, H / im.height) if framed else random.uniform(.55, .9) * min(W / im.width, H / im.height)
     p = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc)))).rotate(random.uniform(-9, 9), expand=True, fillcolor=(90, 90, 90))
     canvas.paste(p, (random.randint(0, max(0, W - p.width)), random.randint(0, max(0, H - p.height))))
     canvas = ImageEnhance.Brightness(canvas).enhance(random.uniform(.7, 1.2))
@@ -46,23 +46,28 @@ def embed(im, crops):
     P = (np.concatenate([cls, pm], 1) - mu) @ PW; return P / np.linalg.norm(P, axis=1, keepdims=True)
 
 
+q_cache = {}
 random.seed(1)
 pids = random.sample([m[0] for m in meta], 150)
-ALPHAS = [0, .3, .5, .7, 1]
-ranks = {a: [] for a in ALPHAS}
+CROPSETS = {'4 crops': [(0, 0, 1, 1), (.08, .08, .84, .84), (.16, .16, .68, .68), (.25, .2, .5, .6)],
+            '8 crops': [(0, 0, 1, 1), (.08, .08, .84, .84), (.16, .16, .68, .68), (.25, .2, .5, .6), (0, 0, .72, .72), (.28, 0, .72, .72), (0, .28, .72, .72), (.28, .28, .72, .72)]}
+pics = {}
 for pid in pids:
-    im = pic(pid); bg = pic(random.choice(pids))
-    if im is None or bg is None: continue
-    q = embed(square(fake_photo(im, bg)), [(0, 0, 1, 1), (.08, .08, .84, .84), (.16, .16, .68, .68), (.25, .2, .5, .6)])
-    sims = (vec @ q.T).max(1)
-    best = {}
-    for r, sc in enumerate(sims):
-        p = row_pid[r]
-        if sc > best.get(p, -9): best[p] = sc
-    for a in ALPHAS:
-        order = sorted(best, key=lambda p: -(best[p] - a * hub[p]))
-        rk = order.index(pid) + 1; ranks[a].append(rk)
-        if a == .5 and rk > 12: print(f'  miss rank {rk}: {names.get(pid)}  (got {names.get(order[0])})')
-for a in ALPHAS:
-    r = np.array(ranks[a])
-    print(f'sealed picture eval (hub weight {a}): {len(r)} photos  top1 {np.mean(r == 1):.0%}  top5 {np.mean(r <= 5):.0%}  top12 {np.mean(r <= 12):.0%}')
+    im = pic(pid)
+    if im is not None: pics[pid] = im
+keys = list(pics)
+for scen in ('busy background', 'framed'):
+    random.seed(2); photos = {pid: square(fake_photo(pics[pid], pics[random.choice(keys)], scen == 'framed')) for pid in keys}
+    for cname, crops in CROPSETS.items():
+        for a in (0, .3):
+            rk = []
+            for pid, ph in photos.items():
+                q = embed(ph, crops) if a == 0 else q_cache[pid]
+                if a == 0: q_cache[pid] = q
+                sims = (vec @ q.T).max(1); best = {}
+                for r, sc in enumerate(sims):
+                    p = row_pid[r]
+                    if sc > best.get(p, -9): best[p] = sc
+                order = sorted(best, key=lambda p: -(best[p] - a * hub[p])); rk.append(order.index(pid) + 1)
+            r = np.array(rk)
+            print(f'sealed picture eval [{scen}] {cname} hub {a}: {len(r)} photos  top1 {np.mean(r == 1):.0%}  top5 {np.mean(r <= 5):.0%}  top12 {np.mean(r <= 12):.0%}', flush=True)
