@@ -2,7 +2,7 @@ name: Build sealed picture index
 on:
   workflow_dispatch:
   push:
-    paths: ['scripts/build_sealed_index.py', '.github/workflows/sealed-picture-index.yml']
+    paths: ['scripts/build_sealed_index.py', 'scripts/eval_sealed.py', '.github/workflows/sealed-picture-index.yml']
   workflow_run:
     workflows: ['Build stamped & special printings list']   # new sealed products → fingerprint them
     types: [completed]
@@ -24,6 +24,7 @@ jobs:
           restore-keys: sealed-raw-
       - run: pip install onnxruntime==1.19.2 numpy pillow requests
       - run: python scripts/build_sealed_index.py
+      - run: python scripts/eval_sealed.py || true
       - name: Commit index
         run: |
           git config user.name "card-scan-bot"

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.8.0
+// @version      1.9.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -24,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.8.0';
+  const VER = '1.9.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -86,22 +86,24 @@
     }
     return out;
   }
-  async function apiListings(http, pid, condName) {
+  async function apiListings(http, pid, condName, size, info) {
     const term = { sellerStatus: 'Live', channelId: 0 }; if (condName) term.condition = [condName];
     const j = await http('POST', 'https://mp-search-api.tcgplayer.com/v1/product/' + pid + '/listings', {
       filters: { term, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
-      from: 0, size: 12, sort: { field: 'price+shipping', order: 'asc' }, context: { shippingCountry: 'US', cart: {} }, aggregations: ['listingType']
+      from: 0, size: size || 12, sort: { field: 'price+shipping', order: 'asc' }, context: { shippingCountry: 'US', cart: {} }, aggregations: ['listingType']
     });
-    return ((j && j.results && j.results[0] && j.results[0].results) || []);
+    const r0 = j && j.results && j.results[0];
+    if (info && r0) info.total = +r0.totalResults || 0;
+    return ((r0 && r0.results) || []);
   }
   // Same shape the page reader sends, so Card Scan needs no new parsing: cond = "Lightly Played Holofoil", note = listing title.
   // Sealed products (booster boxes, ETBs, packs…) have one condition, "Unopened": one sales history and one listings list.
   async function fastSealed(http, pid) {
-    const t0 = Date.now();
+    const t0 = Date.now(), linfo = {};
     const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
     const [sr, lr, pp, det] = await Promise.all([
       settle(apiSales(http, pid, 0)),
-      settle(apiListings(http, pid, 'Unopened').then(v => v.length ? v : apiListings(http, pid, null))),
+      settle(apiListings(http, pid, 'Unopened', 50, linfo).then(v => v.length ? v : apiListings(http, pid, null, 50, linfo))),
       settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints')),
       settle(http('GET', 'https://mp-search-api.tcgplayer.com/v2/product/' + pid + '/details'))
     ]);
@@ -109,10 +111,10 @@
     const sales = (sr.ok ? sr.v : []).map(s => ({ date: shortDate(s.orderDate), cond: (s.condition || 'Unopened').trim(), note: s.listingType && !/^(all|normal)$/i.test(s.listingType) ? String(s.listingType).replace(/([a-z])([A-Z])/g, '$1 $2') : '', qty: s.quantity || 1, price: +s.purchasePrice || null, t: Date.parse(s.orderDate) || 0 }))
       .filter(s => s.price).sort((a, b) => b.t - a.t);
     sales.forEach(s => delete s.t);
-    const listings = (lr.ok ? lr.v : []).map(l => ({ price: +l.price || null, ship: +(l.shippingPrice != null ? l.shippingPrice : l.sellerShippingPrice) || 0, cond: (l.condition || 'Unopened').trim(), seller: l.sellerName || '' })).filter(l => l.price);
+    const listings = (lr.ok ? lr.v : []).map(l => ({ price: +l.price || null, ship: +(l.shippingPrice != null ? l.shippingPrice : l.sellerShippingPrice) || 0, cond: (l.condition || 'Unopened').trim(), seller: l.sellerName || '', qty: +l.quantity || 1, title: l.customData && l.customData.title || '', direct: !!l.directProduct || !!l.directSeller })).filter(l => l.price);
     const market = pp.ok && Array.isArray(pp.v) && pp.v.length && pp.v[0].marketPrice != null ? +pp.v[0].marketPrice : null;
     const dv = det.ok && det.v ? (det.v.results ? det.v.results[0] : det.v) || {} : {};
-    return { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', sealed: true, market, recent: sales.length ? sales[0].price : null, sales, listings, conds: [], fast: true, ms: Date.now() - t0 };
+    return { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', sealed: true, market, recent: sales.length ? sales[0].price : null, sales, listings, listingTotal: linfo.total || listings.length, conds: [], fast: true, ms: Date.now() - t0 };
   }
   async function fastTcg(http, pid, ptype, sealed) {
     if (sealed) return fastSealed(http, pid);
