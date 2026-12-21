@@ -7,7 +7,7 @@ from PIL import Image, ImageEnhance, ImageFilter
 
 MEAN = np.array([0.485, 0.456, 0.406], np.float32); STD = np.array([0.229, 0.224, 0.225], np.float32)
 sess = ort.InferenceSession('cache/model_quantized.onnx', providers=['CPUExecutionProvider'])
-f = np.fromfile('index/sealed/pca.bin', np.float32); mu, W = f[:768], f[768:].reshape(768, 128)
+f = np.fromfile('index/sealed/pca.bin', np.float32); mu, PW = f[:768], f[768:].reshape(768, 128)
 vec = np.fromfile('index/sealed/en.bin', np.int8).reshape(-1, 128).astype(np.float32) / 127
 meta = json.load(open('index/sealed/en_pic.json'))
 names = {it[0]: it[1] for it in json.load(open('index/sealed/en.json'))['items']}
@@ -42,7 +42,7 @@ def embed(im, crops):
         xs.append(((np.asarray(c, np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1))
     h = sess.run(None, {'pixel_values': np.stack(xs)})[0]
     cls = h[:, 0] / np.linalg.norm(h[:, 0], axis=1, keepdims=True); pm = h[:, 1:].mean(1); pm /= np.linalg.norm(pm, axis=1, keepdims=True)
-    P = (np.concatenate([cls, pm], 1) - mu) @ W; return P / np.linalg.norm(P, axis=1, keepdims=True)
+    P = (np.concatenate([cls, pm], 1) - mu) @ PW; return P / np.linalg.norm(P, axis=1, keepdims=True)
 
 
 random.seed(1)
