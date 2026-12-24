@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.9.0
+// @version      1.9.1
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
@@ -24,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.9.0';
+  const VER = '1.9.1';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -62,6 +62,7 @@
      gets every condition (NM, LP, MP, HP, DMG) at the same moment in about a second, instead of reloading the page
      five times. If the feeds ever refuse, the old page-by-page read still runs. */
   const API_CONDS = [[1, 'Near Mint'], [2, 'Lightly Played'], [3, 'Moderately Played'], [4, 'Heavily Played'], [5, 'Damaged']];
+  const REVERSE_ID = 77; // TCGplayer's number for the Reverse Holofoil printing
   // http(method, url, body) -> parsed JSON. On tcgplayer.com the page's own fetch works (same site, your sign-in comes along);
   // from Card Scan it goes through the userscript manager so no TCGplayer tab is needed at all.
   const pageHttp = async (method, url, body) => {
@@ -75,19 +76,19 @@
     onerror: () => rej(new Error('network')), ontimeout: () => rej(new Error('timeout'))
   }));
   const shortDate = iso => { const d = new Date(iso); return isNaN(d) ? String(iso || '') : (d.getMonth() + 1) + '/' + d.getDate() + '/' + String(d.getFullYear()).slice(2); };
-  async function apiSales(http, pid, condId) {
+  async function apiSales(http, pid, condId, variant) {
     const out = [];
     // up to 4 pages of 25 per condition (TCGplayer may stop earlier when you're signed out)
     for (let offset = 0, page = 0; page < 4; page++) {
       const j = await http('POST', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/latestsales',
-        { conditions: condId ? [condId] : [], languages: [], variants: [], listingType: 'All', offset, limit: 25, time: Date.now() });
+        { conditions: condId ? [condId] : [], languages: [], variants: variant ? [variant] : [], listingType: 'All', offset, limit: 25, time: Date.now() });
       const rows = (j && j.data) || []; out.push(...rows);
       if (!rows.length || !j.nextPage) break; offset += rows.length;
     }
     return out;
   }
-  async function apiListings(http, pid, condName, size, info) {
-    const term = { sellerStatus: 'Live', channelId: 0 }; if (condName) term.condition = [condName];
+  async function apiListings(http, pid, condName, size, info, printing) {
+    const term = { sellerStatus: 'Live', channelId: 0 }; if (condName) term.condition = [condName]; if (printing) term.printing = [printing];
     const j = await http('POST', 'https://mp-search-api.tcgplayer.com/v1/product/' + pid + '/listings', {
       filters: { term, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
       from: 0, size: size || 12, sort: { field: 'price+shipping', order: 'asc' }, context: { shippingCountry: 'US', cart: {} }, aggregations: ['listingType']
@@ -119,15 +120,19 @@
   async function fastTcg(http, pid, ptype, sealed) {
     if (sealed) return fastSealed(http, pid);
     const t0 = Date.now();
+    // Signed out, TCGplayer sends only the 5 newest sales per condition, all printings mixed. A reverse holo sells far less often than
+    // the regular copy, so its sales got pushed out. Ask for them on their own too (rows still say their printing, so nothing is assumed).
+    const rev = ptype === 'reverse';
     const settle = p => p.then(v => ({ ok: true, v }), e => ({ ok: false, e }));
     const [all, ...rest] = await Promise.all([
       settle(apiSales(http, pid, 0)),
       ...API_CONDS.map(c => settle(apiSales(http, pid, c[0]))),
-      ...API_CONDS.map(c => settle(apiListings(http, pid, c[1]))),
+      ...API_CONDS.map(c => settle(apiListings(http, pid, c[1], 0, null, rev ? 'Reverse Holofoil' : ''))),
       settle(http('GET', 'https://mpapi.tcgplayer.com/v2/product/' + pid + '/pricepoints')),
-      settle(http('GET', 'https://mp-search-api.tcgplayer.com/v2/product/' + pid + '/details'))
+      settle(http('GET', 'https://mp-search-api.tcgplayer.com/v2/product/' + pid + '/details')),
+      ...(rev ? API_CONDS.map(c => settle(apiSales(http, pid, c[0], REVERSE_ID))) : [])
     ]);
-    const salesRes = [all, ...rest.slice(0, 5)], listRes = rest.slice(5, 10), pp = rest[10], det = rest[11];
+    const salesRes = [all, ...rest.slice(0, 5), ...rest.slice(12)], listRes = rest.slice(5, 10), pp = rest[10], det = rest[11];
     if (!salesRes.some(r => r.ok) && !listRes.some(r => r.ok)) throw (all.e || new Error('no data'));
     const seen = new Set(), sales = [];
     for (const r of salesRes) if (r.ok) for (const s of r.v) {
@@ -414,7 +419,9 @@
       try {
         const p = await get('pending_tcg', null);
         const out = await fastTcg(pageHttp, pid, (p && p.ptype) || '');
-        if (out.sales.length || out.listings.length) {
+        // reverse holo picked but none came back: read page by page instead, where the page's own Printing filter does it
+        const noRev = p && p.ptype === 'reverse' && !out.sales.some(s => /reverse/i.test(s.cond));
+        if (!noRev && (out.sales.length || out.listings.length)) {
           await waitFor('h1', 4000);
           const h1 = txt(document.querySelector('h1'));
           const nm = (document.body.innerText || '').match(/Card Number[^:]*:\s*([A-Za-z-]*\d+(?:\s*\/\s*[A-Za-z-]*\d+)?)/i);

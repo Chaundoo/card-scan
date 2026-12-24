@@ -697,13 +697,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
     </div>
@@ -1496,16 +1496,20 @@ function tcgKeyFor(keys,type,first){const ed=k=>/1st/i.test(k)===!!first;
 function buildPrints(c){
   const out=[];const vd=c.variants_detailed||[];
   const typeName={normal:'Normal',holo:'Holofoil',reverse:'Reverse Holofoil'};
-  // EX-era reverse holos carry the set logo stamp; the catalog lists them as "set logo" holos
-  const plainHolo=vd.some(v=>v.type==='holo'&&!(v.stamp||[]).length);
+  // EX-era reverse holos carry the set logo stamp. The catalog lists them three ways: "set logo" reverse (Emerald), "set logo"
+  // holo, or, from Delta Species to Power Keepers, "set logo" NORMAL for cards that aren't holo rares (Rayquaza δ 26/110).
+  // All three are TCGplayer's "Reverse Holofoil".
+  const exSet=/^ex\d/i.test((c.set&&c.set.id)||''),isLogo=v=>(v.stamp||[]).some(x=>/set.?logo/i.test(x));
+  const plainOf=t=>vd.some(v=>v.type===t&&!(v.stamp||[]).length);
   for(const v0 of vd){
-    const v=plainHolo&&v0.type==='holo'&&(v0.stamp||[]).some(x=>/set.?logo/i.test(x))?{...v0,type:'reverse',stamp:[]}:v0;
+    const logo=isLogo(v0)&&(v0.type==='reverse'||(v0.type==='holo'&&plainOf('holo'))||(exSet&&(plainOf('normal')||plainOf('holo'))));
+    const v=logo?{...v0,type:'reverse',stamp:(v0.stamp||[]).filter(x=>!/set.?logo/i.test(x))}:v0;
     const stamps=(v.stamp||[]).map(s=>s.replace(/-/g,' ').replace(/\b1st edition\b/i,'1st Edition'));
-    const label=[stamps.join(' '),typeName[v.type]||v.type,v.subtype&&!/^(unlimited)$/.test(v.subtype)?'('+v.subtype.replace(/-/g,' ')+')':''].filter(Boolean).join(' ');
+    const label=[stamps.join(' '),typeName[v.type]||v.type,v.subtype&&!/^(unlimited)$/.test(v.subtype)?'('+v.subtype.replace(/-/g,' ')+')':'',logo?'(set logo stamp)':''].filter(Boolean).join(' ');
     const tp=v.pricing&&v.pricing.tcgplayer;let tcg=null;
     // each printing lists the TCGplayer prices of every printing (normal, reverse-holofoil…): take the one that is this printing
     let tk='';if(tp){const k=tcgKeyFor(Object.keys(tp).filter(k=>tp[k]&&typeof tp[k]==='object'&&tp[k].marketPrice!=null),v.type,stamps.some(x=>/1st/i.test(x)));if(k){tcg=tp[k];tk=k}}
-    out.push({label,type:v.type,stamps,tk,pid:(v.thirdParty&&v.thirdParty.tcgplayer)||(tcg&&tcg.productId)||null,tcg,cm:v.pricing&&v.pricing.cardmarket,updated:tp&&tp.updated});
+    out.push({label,type:v.type,logo,stamps,tk,pid:(v.thirdParty&&v.thirdParty.tcgplayer)||(tcg&&tcg.productId)||null,tcg,cm:v.pricing&&v.pricing.cardmarket,updated:tp&&tp.updated});
   }
   // card-level TCGplayer prices/IDs: use them when the printing list has none
   const ctp=c.pricing&&c.pricing.tcgplayer;const ckeys=ctp?Object.keys(ctp).filter(k=>ctp[k]&&typeof ctp[k]==='object'&&'marketPrice' in ctp[k]):[];
@@ -1513,7 +1517,7 @@ function buildPrints(c){
   else if(ckeys.length)for(const p of out)if(!p.pid||!p.tcg){const k=ckeys.find(k=>p.type==='reverse'?/reverse/i.test(k):p.type==='holo'?/holo/i.test(k)&&!/reverse/i.test(k)&&((p.stamps||[]).some(s=>/1st/i.test(s))===/1st/i.test(k)):/normal/i.test(k));if(k){p.tcg=p.tcg||ctp[k];p.tk=p.tk||k;p.pid=p.pid||ctp[k].productId;p.updated=p.updated||ctp.updated}}
   if(!out.length){
     const tp=c.pricing&&c.pricing.tcgplayer;
-    if(tp)for(const k of Object.keys(tp))if(tp[k]&&typeof tp[k]==='object'&&'marketPrice' in tp[k])out.push({tk:k,label:k.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase()),type:/reverse/i.test(k)?'reverse':/holo/i.test(k)?'holo':'normal',stamps:/1st/i.test(k)?['1st Edition']:[],pid:tp[k].productId,tcg:tp[k],cm:c.pricing.cardmarket,updated:tp.updated});
+    if(tp)for(const k of Object.keys(tp))if(tp[k]&&typeof tp[k]==='object'&&'marketPrice' in tp[k]){const logo=/reverse/i.test(k)&&exSet&&vd.some(isLogo);out.push({tk:k,logo,label:k.replace(/([A-Z])/g,' $1').replace(/-/g,' ').replace(/(^|\s)[a-z]/g,x=>x.toUpperCase())+(logo?' (set logo stamp)':''),type:/reverse/i.test(k)?'reverse':/holo/i.test(k)?'holo':'normal',stamps:/1st/i.test(k)?['1st Edition']:[],pid:tp[k].productId,tcg:tp[k],cm:c.pricing.cardmarket,updated:tp.updated})}
     if(!out.length)out.push({label:'Standard',type:'normal',stamps:[],pid:null,tcg:null,cm:c.pricing&&c.pricing.cardmarket});
   }
   // the card list sometimes repeats a printing; keep one of each, and tell apart same-name printings with different TCGplayer pages
@@ -1658,7 +1662,8 @@ function ebayQuery(){
     // the card's own name in that language, when sellers might use it instead (single words only: eBay's "or" groups don't do phrases)
     const nn=deacc(native.name).replace(/[^A-Za-z0-9 .'-]/g,'').trim();if(nn&&nn.toLowerCase()!==nm.toLowerCase()&&!/\s/.test(nn)&&!/\s/.test(nm))parts[0]='('+nm+','+nn+')'}
   // reverse holos are also sold as "<set> stamp" / "stamped" / "rev holo": any of those words finds them
-  if(p.type==='reverse')parts.push('(reverse,rev,stamp,stamped)');
+  // (a set-logo reverse of a card that has no regular holo is often just called "holo": Rayquaza δ 26/110)
+  if(p.type==='reverse')parts.push(p.logo&&!prints.some(x=>x.type==='holo')?'(reverse,rev,stamp,stamped,holo,foil)':'(reverse,rev,stamp,stamped)');
   if(p.special){if(p.special.rule.q&&!wideOn())parts.push(p.special.rule.q);if(staffKind(p.special))parts.push('-staff')}
   if(p.stamps&&p.stamps.some(s=>/1st/i.test(s)))parts.push('1st edition');
   return parts.join(' ');
@@ -1776,6 +1781,7 @@ function renderSource(s){
   if(s!=='tcg'&&d&&d.items){const n=document.createElement('p');n.className='note';n.id='look-'+s;el.appendChild(n);setTimeout(()=>checkLooks(s),50)}
   el.querySelector('[data-read]').onclick=()=>readSource(s,url);
   const tb=el.querySelector('.readbar [data-tab]');if(tb)tb.onclick=()=>readSource('tcg',links().tcg,true);
+  const pg=el.querySelector('[data-tcgpage]');if(pg)pg.onclick=()=>readSource('tcg',links().tcg,true);
   el.querySelector('[data-paste]').onclick=()=>{const p=el.querySelector('.paste');p.hidden=!p.hidden};
   el.querySelector('[data-parse]').onclick=()=>{const t=el.querySelector('textarea').value;const r=s==='tcg'?parseTcgText(t):s==='ebaySold'?parseEbaySoldText(t):parseEbayListText(t);
     if(!r.sales&&!r.items||((r.sales||r.items).length===0&&!(r.listings||[]).length)){alert('Couldn\'t find prices in that text. Make sure you copied the whole page.');return}
@@ -1860,9 +1866,12 @@ function trimOutliers(rows){const by={};rows.forEach(r=>(by[r.cc]=by[r.cc]||[]).
   for(const k of Object.keys(by)){const g=by[k];const md=g.length>=3?median(g.map(r=>r.price)):null;
     for(const r of g){if(md&&(r.price<md*.35||r.price>md*3)){r.out='price far off the other '+k+' sales';continue}out.push(r)}}
   return rows.filter(r=>out.includes(r))}
+// reverse and non-reverse copies are never swapped for each other, even when nothing else came through: the prices are too far apart
+const sameRev=text=>prints.length<=1||(prints[pIdx]||{}).special||(rowType(text)==='reverse')===((prints[pIdx]||{}).type==='reverse');
 function tcgRows(d){const all=(d.sales||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0&&!TCG_GRADED.test(r.note||'')&&!TCG_LANG.test(r.note||''));const f=all.filter(r=>printOK(r.cond+' '+(r.note||'')));
-  d._printAll=!f.length&&all.length>0;const rows=d._printAll?all:f;trimOutliers(rows.map(r=>r));return rows}
-function tcgLists(d){const all=(d.listings||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0);const f=all.filter(r=>printOK(r.cond));return f.length||!all.length?f:all}
+  const loose=f.length?f:all.filter(r=>sameRev(r.cond+' '+(r.note||'')));
+  d._printAll=!f.length&&loose.length>0;d._otherPrint=!loose.length?all.length:0;const rows=loose;trimOutliers(rows.map(r=>r));return rows}
+function tcgLists(d){const all=(d.listings||[]).map(r=>({...r,cc:r.cc||condCode(r.cond)})).filter(r=>r.price>0);const f=all.filter(r=>printOK(r.cond));return f.length?f:all.filter(r=>sameRev(r.cond))}
 function tcgTable(d){
   const rows=tcgRows(d),lst=tcgLists(d),graded=(d.sales||[]).filter(r=>TCG_GRADED.test(r.note||'')).length,foreign=(d.sales||[]).filter(r=>!TCG_GRADED.test(r.note||'')&&TCG_LANG.test(r.note||'')).length,other=(d.sales||[]).length-rows.length-graded-foreign;let h='';
   // the card catalog sometimes links a printing to the wrong TCGplayer page (a jumbo card, a box topper, a deck-exclusive
@@ -1872,6 +1881,7 @@ function tcgTable(d){
     const why=/jumbo|oversize|box topper/i.test(t)?'a jumbo / box-topper card':mine&&pn&&normNum(pn)!==normNum(mine)?'card number '+d.number+', yours is '+mine:mine&&!pn&&t&&setW.length&&!setW.some(w=>t.toLowerCase().includes(w))?'a different set':'';
     if(why)h+=`<p class="msg bad" style="margin:0 0 8px">This TCGplayer page is “${esc(t)}” (${esc(why)}), which doesn't look like your card. Its sales are probably for a different card. Try another Printing above, or open TCGplayer search and pick the right one.</p>`; }
   if(d._printAll)h+=`<p class="msg info" style="margin:0 0 8px">TCGplayer lists these sales as a different printing (${esc([...new Set(rows.map(r=>rowType(r.cond)).filter(Boolean))].join(', ')||'other')}) than the one picked above, so all of them are shown. Switch Printing if one fits better.</p>`;
+  if(d._otherPrint){const rev=(prints[pIdx]||{}).type==='reverse';h+=`<p class="msg info" style="margin:0 0 8px">No ${rev?'Reverse Holofoil':'non-reverse'} sales came through, only ${d._otherPrint} sale${d._otherPrint===1?'':'s'} of ${rev?'the regular version':'the reverse holo'}, so nothing is shown as a comp. <button class="btn sm dark" data-tcgpage>Read the ${esc(tcgPrinting()||'right')} page on TCGplayer</button></p>`}
   { const u=String(d.url||''),pid=(u.match(/\/product\/(\d+)/)||[])[1]||d.productId||'';
     if(u)h+=`<p class="note" style="margin:0 0 8px">Read from: <a href="${esc(u)}" target="_blank" rel="noopener" style="font-weight:700">${esc(d.title||('TCGplayer product '+pid))} ↗</a>${d.number?' · #'+esc(d.number):''}${pid?' · product '+esc(pid):''} · ${d.fast?'all conditions at once':'page by page'}</p>`; }
   const C=['NM','LP','MP','HP','DMG'];
@@ -2117,6 +2127,14 @@ function relevance(r,ctx){
   if(ctx.print.type==='holo'&&/\bnon[ -]?holo\b/.test(t))return NO('non-holo version');
   // reverse holo picked and the card also has a regular holo: "Holo" with no reverse/stamp word is the regular holo
   if(ctx.print.type==='reverse'&&ctx.hasHolo&&/\bholo(foil)?\b/.test(t)&&!/\b(reverse|rev|revs|stamp|stamped)\b/.test(t))return NO('regular holo, not the reverse');
+  const saysHolo=/\b(holo|holofoil|foil)\b/.test(t)&&!/\bnon[ -]?(holo|foil)/.test(t);
+  if(ctx.print.type==='reverse'&&!ctx.sp){
+    if(/\b(non|not)[ -]?(a )?(reverse|rev)\b/.test(t))return NO('not the reverse holo');
+    if(!/\b(reverse|rev|revs|rh|stamp|stamped|mirror)\b/.test(t)){
+      if(/\bnon[ -]?(holo|foil)/.test(t))return NO('non-holo version');
+      if(!(saysHolo&&!ctx.hasHolo)&&MB("title doesn't say reverse or stamp: check the photos")<0)return -1}}
+  // regular copy picked, and the only shiny version of this card is the set-logo reverse: "holo" in the title is probably that one
+  if(ctx.print.type==='normal'&&ctx.logoRev&&!ctx.hasHolo&&saysHolo&&MB('title says holo, which for this card is the stamped reverse: check the photos')<0)return -1;
   // promo numbers (SWSH050, BW74, SVP 085…) aren't written like 4/102, so check them here
   const promos=[...t.matchAll(/(?:^|[^a-z0-9])(swsh|svp|sm|xy|bw|hgss|dp|mep)\s?-?0*(\d{1,3})(?![0-9])/g)].map(m=>m[1]+(+m[2]));
   if(ctx.promo&&promos.length&&!promos.includes(ctx.promo))return NO('different promo number');
@@ -2197,7 +2215,7 @@ function filterEbayRun(items){
     exEra:/^ex\d/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
     sp:(prints[pIdx]||{}).special||null,
-    yr:(()=>{const y=yearWindow();return y&&(prints[pIdx]||{}).special?{lo:y.lo,hi:y.hi+4}:y})(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
+    yr:(()=>{const y=yearWindow();return y&&(prints[pIdx]||{}).special?{lo:y.lo,hi:y.hi+4}:y})(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),logoRev:prints.some(p=>p.logo),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
   const rel=r=>{WHY='';MAYBE='';const s=relevance(r,ctx);return {r,s,why:WHY,maybe:s>=0?MAYBE:''}};
   let scored=items.map(rel);
   // number typed without the set total (e.g. "008"): work out the total from the listings that are left.
@@ -2473,7 +2491,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.9.0',HELPER_NEWS='sealed products: TCGplayer listings (up to 50, with quantities) for the new TCG listings tab';
+const HELPER_LATEST='1.9.1',HELPER_NEWS='reverse holos: asks TCGplayer for reverse sales only, so regular copies no longer crowd them out';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
