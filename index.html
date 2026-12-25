@@ -1856,9 +1856,9 @@ const reprinted=()=>{if(!card||card.custom||jpTwin||card.lang==='ja'||!card.set|
 // secret rares and subset cards (149/147, SL10, H09, RC5) come in one finish only, so "reverse holo" on one is just how it was described
 const oneFinish=()=>{if(!card||card.custom||jpTwin||card.lang==='ja')return false;const off=+((card.set&&card.set.cardCount&&card.set.cardCount.official)||0),l=String(card.localId||'');
   return /^(H|RC|SL|SH|TG|GG|SV|AR)\d+$/i.test(l)||!!off&&/^\d+$/.test(l)&&+l>off};
-// 20/189 is printed 020/189 on newer cards, and TCGplayer sellers write 004/102 for old ones. eBay treats those as different words
-// (Charizard VMAX: 27 sales with one, 447 with both), so ask for either
-const numWays=(l,off)=>{if(!off||!/^\d+$/.test(l))return l;const a=+l+'/'+off,b=String(+l).padStart(3,'0')+'/'+String(off).padStart(3,'0');return a===b?a:'('+a+','+b+')'};
+// Sword & Shield and later print 020/189. eBay treats that and 20/189 as different words (Charizard VMAX: 27 sales with one, 447 with both),
+// so ask for either. Not for older sets: "006/165" on Expedition Charizard brings in the modern 151 set instead.
+const numWays=(l,off)=>{if(!off||!/^\d+$/.test(l))return l;if(!/^(swsh|sv|me)/i.test((card.set&&card.set.id)||''))return l+'/'+off;const a=+l+'/'+off,b=String(+l).padStart(3,'0')+'/'+String(off).padStart(3,'0');return a===b?a:'('+a+','+b+')'};
 const isCrystal=()=>!!card&&/^ecard[23]$/.test((card.set&&card.set.id)||'')&&/^\d+$/.test(card.localId||'')&&oneFinish();
 function ebayQuery(){
   const typedNum=($('#c-num')&&$('#c-num').value.trim())||'';
@@ -2417,12 +2417,12 @@ function relevance(r,ctx){
   // (a Japanese card found through its English twin: the English printing can't say whether the Japanese one had a 1st Edition mark)
   if(!ctx.first&&!ctx.twin&&/\b1st\b|first edition/.test(t))return NO('1st edition');
   // wrong era: a year in the title far from when your card came out (e.g. "2021 … 25th Anniversary" for a 2008 card)
-  if(ctx.yr){const ys=[...t.matchAll(/(?<![\d$.])(199[6-9]|20[0-3]\d)(?![\d.])/g)].map(m=>+m[1]);if(ys.length&&!ys.some(y=>y>=ctx.yr.lo&&y<=ctx.yr.hi))return NO('year in title is from a different print')}
+  if(ctx.yr){const ys=[...t.matchAll(/(?<![\d$.])(199[6-9]|20[0-3]\d)(?![\d.])/g)].map(m=>+m[1]);if(ys.length&&!ys.some(y=>y>=ctx.yr.lo-(exact?2:0)&&y<=ctx.yr.hi+(exact?2:0)))return NO('year in title is from a different print')}
   // reprint sets that reuse the same art and number
   for(const re of REPRINTS)if(re.test(t)&&!re.test(ctx.setLc)&&!(re===REPRINTS[0]&&/celebration|anniversary/.test(ctx.setLc)))return NO('reprint set');
   // a Japanese set code that doesn't fit: different code than your card's, or from a different era
   const code=parseJaSet(r.title);
-  if(code){if(ctx.jaCode&&code.toLowerCase()!==ctx.jaCode.toLowerCase())return NO('different Japanese set');
+  if(code&&!(ctx.lang==='en'&&exact)){if(ctx.jaCode&&code.toLowerCase()!==ctx.jaCode.toLowerCase())return NO('different Japanese set');
     const era=jaCodeYears(code);if(!ctx.jaCode&&ctx.yr&&era&&(era[1]<ctx.yr.lo||era[0]>ctx.yr.hi))return NO('different Japanese set')}
   let score=1;
   if(ctx.num&&ctx.num.t&&new Set(nums.filter(x=>x.t===ctx.num.t).map(x=>x.n)).size>1)return NO('sold together with another card');
