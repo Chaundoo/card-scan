@@ -5,11 +5,13 @@
    Edits save on this device right away, as a list of what differs from GitHub ("ccs.sync").
    "Save to GitHub" opens a ready-made GitHub issue holding just those changes (already locked); the
    "Save profit log" GitHub job writes them into profitlog.json and closes the issue.
-   Card names for older entries come from the Card Flipz card list (same site, read only). */
+   New entries are found with the site's own search (window.CCSFIND in index.html) and keep what they are: raw card, slab or
+   sealed product, set, number, language, grade, how many, and a link back to the exact card or product.
+   Card names for older entries still come from the Card Flipz card list (same site, read only). */
 (function(){
 'use strict';
 var DATA_REPO = "Chaundoo/card-scan", SYNC_KEY = "ccs.sync", KEY_STORE = "ccs.logKey", NOTES_MAX = 5000, CFZ = "/card-flipz/";
-var root = null, state = {view:"loading", showId:null, logTab:null, notice:"", backupPanel:null, logConfirm:null, sxOpen:{}, pairMsg:""};
+var root = null, state = {view:"loading", showId:null, logTab:null, notice:"", backupPanel:null, logConfirm:null, sxOpen:{}, pairMsg:"", quick:false, match:null};
 var LOG = {shows:[], lastBackup:""}, REMOTE_SHOWS = [], LOCK = null, KEY = null, STATUS = "loading", ERR = "";
 var cards = [], cardIdx = {}, ERAS = [], catalogP = null, chartMode = "show", resizeTimer = null, listeners = [];
 var logStorageOk = true; try{ localStorage.setItem("ccs.t","1"); localStorage.removeItem("ccs.t"); }catch(e){ logStorageOk = false; }
@@ -38,7 +40,7 @@ function loadCatalog(){
     ERAS = man.eras || [];
     return Promise.all(ERAS.map(function(e){ return fetch(CFZ+"eras/"+e.id+"/"+e.id+".json").then(function(r){ return r.json(); })
       .then(function(d){ (d.cards||[]).forEach(function(c){ c.era = e.id; cards.push(c); cardIdx[c.id] = c; }); }).catch(function(){}); }));
-  }).then(function(){ if(STATUS==="open") render(true); }).catch(function(){});
+  }).then(function(){ if(STATUS==="open" && !(document.activeElement && document.activeElement.classList.contains("fnd-q"))) render(true); }).catch(function(){});
   return catalogP;
 }
 function cardById(id){ return id ? cardIdx[id] || null : null; }
@@ -46,13 +48,21 @@ function title(c){ return c.name + (c.variant ? " ("+c.variant+")" : ""); }
 function thumb(c){ var u = c && c.image || ""; return /^https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/\d+_400w\.jpg$/.test(u) ? u.replace("_400w.jpg","_200w.jpg") : u; }
 function eraName(id){ var e = ERAS.find(function(x){return x.id===id;}); return e ? e.name : (id||"Other"); }
 function priceAt(c,k){ var x = c && c.raw && c.raw[k]; var v = x && Number(x.price); return v>0 ? v : 0; }
-function searchCards(q){
-  var w = q.toLowerCase().split(/\s+/).filter(Boolean); if(!w.length) return [];
-  var out = [];
-  for(var i=0;i<cards.length && out.length<40;i++){ var c = cards[i], t = (c.name+" "+(c.variant||"")+" "+(c.set||"")+" "+(c.number||"")).toLowerCase();
-    if(w.every(function(x){ return t.indexOf(x)>=0; })) out.push(c); }
-  return out.sort(function(a,b){ return (a.name.toLowerCase().indexOf(w[0])===0?0:1)-(b.name.toLowerCase().indexOf(w[0])===0?0:1); }).slice(0,6);
-}
+
+/* ---------- what an entry is ---------- */
+var KINDS = {card:"Raw card", slab:"Slab", sealed:"Sealed"};
+var LANGN = {en:"English", ja:"Japanese", ko:"Korean", zh:"Chinese", it:"Italian", fr:"French", de:"German", es:"Spanish", pt:"Portuguese"};
+function normGrade(g){ var m = /^\s*(psa|bgs|beckett|cgc|sgc|tag)\b\s*(10|[1-9](?:\.5)?)?\s*$/i.exec(g||""); return m ? (/beckett/i.test(m[1])?"BGS":m[1].toUpperCase())+(m[2]?" "+m[2]:"") : ""; }
+// older entries are plain text, so read the type, grade and language out of the name
+var READS = {};
+function readName(t){ if(!t || !window.CCSFIND) return {}; return READS[t] || (READS[t] = window.CCSFIND.parse(t)); }
+function kindOf(r){ return r.kind || (r.cardId ? "card" : readName(r.label).kind || "card"); }
+function langOf(r){ return r.lang || (r.cardId ? "en" : readName(r.label).lang || "en"); }
+function isLinked(r){ return !!(r.ref || r.cardId); }
+function detailLine(r){ var c = r.cardId && !r.ref ? cardById(r.cardId) : null;
+  return [r.set || (c && c.set) || "", r.num ? "#"+r.num : c && c.number ? "#"+c.number : "", r.lang && r.lang!=="en" ? LANGN[r.lang] : ""].filter(Boolean).join(" · "); }
+function rowTags(r){ var t = []; if(r.grade) t.push(r.grade); else if(r.kind==="slab") t.push("Slab"); if(r.kind==="sealed") t.push("Sealed"); if(r.qty) t.push(r.qty+" ×"); if(r.print) t.push(r.print);
+  return t.length ? '<span class="tagr">'+t.map(function(x){ return '<span class="pill est">'+esc(x)+'</span>'; }).join("")+'</span>' : ""; }
 
 /* ---------- data shapes (same as Card Flipz, so old entries keep working) ---------- */
 function normShow(s){ s = s||{};
@@ -71,6 +81,16 @@ function normSale(r){ r = r||{};
   var e = numOr(r.expected); if(e!=="" && e>0) o.expected = e;
   if(day.test(r.boughtOn||"")) o.boughtOn = r.boughtOn;
   if(day.test(r.soldOn||"")) o.soldOn = r.soldOn;
+  if(KINDS[r.kind]) o.kind = r.kind;
+  if(r.set) o.set = String(r.set).slice(0,80);
+  if(r.num) o.num = String(r.num).slice(0,20);
+  if(LANGN[r.lang]) o.lang = r.lang;
+  var g = normGrade(r.grade); if(g) o.grade = g;
+  if(r.print) o.print = String(r.print).slice(0,60);
+  if(r.era) o.era = String(r.era).slice(0,20);
+  var q = Math.round(Number(r.qty)); if(q>1 && q<1000) o.qty = q;
+  if(r.ref && r.ref.id && (r.ref.t==="c" || r.ref.t==="s")){ o.ref = {t:r.ref.t, id:String(r.ref.id).slice(0,60), l:String(r.ref.l||"en").slice(0,5)};
+    if(r.ref.g) o.ref.g = String(r.ref.g).slice(0,20); if(r.ref.sp) o.ref.sp = String(r.ref.sp).slice(0,80); }
   if(r.img && /^https:\/\//.test(r.img)) o.img = String(r.img).slice(0,300);
   return o; }
 function canon(o){
@@ -221,7 +241,9 @@ var LOGSET = (function(){ var s = load("ccs.logset", null) || load("cfz.logset",
 function saveLogSet(){ save("ccs.logset", LOGSET); }
 var LCONDS = {nm:"NM", lp:"LP", mp:"MP", dmg:"DMG"};
 function showById(id){ for(var i=0;i<LOG.shows.length;i++) if(LOG.shows[i].id===id) return LOG.shows[i]; return null; }
-function saleName(r){ var c = r.cardId ? cardById(r.cardId) : null; return c ? title(c) : (r.label || (r.cardId ? "Loading card…" : "Card")); }
+function baseName(r){ var c = r.cardId ? cardById(r.cardId) : null; return r.ref && r.label ? r.label : c ? title(c) : (r.label || (r.cardId ? "Loading card…" : "Card")); }
+// the name on its own line, with what tells it apart (used where there's no room for tags)
+function saleName(r){ var n = baseName(r); return (r.qty ? r.qty+"× " : "")+n+(r.grade ? " "+r.grade : r.kind==="slab" ? " slab" : "")+(r.lang && r.lang!=="en" && n.indexOf(LANGN[r.lang])<0 ? " ("+LANGN[r.lang]+")" : ""); }
 function sortedShows(asc){ return LOG.shows.slice().sort(function(a,b){ var c = String(a.date).localeCompare(String(b.date)); return asc ? c : -c; }); }
 function perHr(n){ return n==null ? "—" : (n<0?"−":"")+"$"+Math.abs(n).toFixed(Math.abs(n)<100?2:0).replace(/\.00$/,"")+"/hr"; }
 function saleStatus(r){ if(r.status==="holding"||r.status==="traded") return r.status; return isNum(r.sold) ? "sold" : "holding"; }
@@ -283,16 +305,18 @@ function showUnits(sh){
 function allUnits(){ var a = []; sortedShows(true).forEach(function(sh){ a = a.concat(showUnits(sh)); }); return a; }
 function common(vals, none){ var v = vals.filter(function(x){ return x; }); if(v.length < vals.length) return none; return v.every(function(x){ return x===v[0]; }) ? v[0] : "Mixed"; }
 function flipLabel(u){ return common(u.items.map(function(r){ return r.from && r.to ? LCONDS[r.from]+" → "+LCONDS[r.to] : ""; }), "Not set"); }
-function eraLabel(u){ return common(u.items.map(function(r){ var c = r.cardId ? cardById(r.cardId) : null; return c ? eraName(c.era) || "Unknown era" : "Not on Card Flipz"; }), "Not on Card Flipz"); }
+function eraLabel(u){ return common(u.items.map(function(r){ var c = r.cardId ? cardById(r.cardId) : null, e = r.era || (c && c.era); return e ? eraName(e) : ""; }), "Unknown era"); }
+function kindLabel(u){ var k = {card:"Raw cards", slab:"Slabs", sealed:"Sealed product"}; return common(u.items.map(function(r){ return k[kindOf(r)]; }), "Not set"); }
+function langLabel(u){ return common(u.items.map(function(r){ return LANGN[langOf(r)]; }), "Not set"); }
 function vendorLabel(u){ return common(u.items.map(function(r){ return (r.vendor||"").trim(); }), "Not set"); }
 function groupUnits(units, fn){
   var by = {}, order = [];
   units.forEach(function(u){ var k = fn(u); if(!by[k]){ by[k] = {label:k, n:0, cost:0, profit:0, wins:0}; order.push(k); } var g = by[k]; g.n++; g.cost += u.cost; g.profit += u.profit; if(u.profit > 0) g.wins++; });
   return order.map(function(k){ var g = by[k]; g.roi = g.cost > 0 ? g.profit/g.cost*100 : null; return g; })
-    .sort(function(a,b){ var na = /^(Not set|Not on Card Flipz|Mixed)$/.test(a.label), nb = /^(Not set|Not on Card Flipz|Mixed)$/.test(b.label); if(na!==nb) return na ? 1 : -1; return (b.roi==null?-1e9:b.roi) - (a.roi==null?-1e9:a.roi); });
+    .sort(function(a,b){ var na = /^(Not set|Unknown era|Mixed)$/.test(a.label), nb = /^(Not set|Unknown era|Mixed)$/.test(b.label); if(na!==nb) return na ? 1 : -1; return (b.roi==null?-1e9:b.roi) - (a.roi==null?-1e9:a.roi); });
 }
 function showBreakEven(hours, spent){ var target = LOGSET.bench*(hours + bufferHrs()); return {target:target, roi:spent > 0 ? target/spent*100 : null}; }
-function goLog(showId){ state.view = showId ? "show" : "log"; state.showId = showId||null; state.logConfirm = null; state.backupPanel = null;
+function goLog(showId){ if(!showId) state.match = null; state.view = showId ? "show" : "log"; state.showId = showId||null; state.logConfirm = null; state.backupPanel = null;
   render(); var top = document.getElementById("v-log"); if(top) window.scrollTo(0, 0); }
 function newShow(name){ var sh = {id:uid("s"), name:name||"Card show", date:todayStr(), hours:"", sales:[]}; LOG.shows.push(sh); saveLog(); return sh; }
 
@@ -324,7 +348,7 @@ function drawChart(){
   ticks.forEach(function(t){ var yy = Math.round(y(t))+0.5; h += '<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+yy+'" y2="'+yy+'" class="'+(t===0?'c-zero':'c-grid')+'"/><text x="'+(padL-8)+'" y="'+(yy+4)+'" class="c-tick" text-anchor="end">'+tickLabel(t)+'</text>'; });
   var every = Math.max(1, Math.ceil(n/7));
   pts.forEach(function(p,i){ var cx = padL + band*i + band/2;
-    if(i % every === 0 || i === n-1){ var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(p.sh.date||""); h += '<text x="'+cx+'" y="'+(H-10)+'" class="c-tick" text-anchor="middle">'+(m ? (+m[1])+"/"+(+m[2]) : "")+'</text>'; } });
+    if(i === n-1 || (i % every === 0 && (n-1-i)*band >= 46)){ var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(p.sh.date||""); h += '<text x="'+cx+'" y="'+(H-10)+'" class="c-tick" text-anchor="middle">'+(m ? (+m[1])+"/"+(+m[2]) : "")+'</text>'; } });
   function bar(p, i, cls){ var bw = Math.min(24, band*0.6), r = Math.min(4, bw/2), y0 = y(0), x = padL + band*i + (band-bw)/2, yv = y(p.v), up = p.v >= 0, hgt = Math.abs(y0 - yv);
     if(hgt < 1) return '<rect x="'+x+'" y="'+(y0-1)+'" width="'+bw+'" height="2" class="c-flat"/>';
     var rr = Math.min(r, hgt);
@@ -458,7 +482,7 @@ function logOverview(t){
     '<div><span>All-in per hour</span><b>'+perHr(t.allIn)+'</b><small>'+(gap==null ? 'Add hours to a show to see this' : '<span class="'+pnCls(gap)+'">'+(gap>=0?'+':'−')+'$'+Math.abs(gap).toFixed(2)+'/hr</span> vs. $'+B+'/hr')+'</small></div>'+
     '<div><span>Return on spend</span><b>'+(t.roi==null?'—':pct(t.roi))+'</b><small>on '+money(t.base,0)+' spent</small></div>'+
     '<div><span>Average per show</span><b>'+(t.avg==null?'—':signed(t.avg))+'</b><small>'+t.shows+' card show'+(t.shows===1?'':'s')+'</small></div>'+
-    '<div><span>In unsold cards</span><b>'+money(t.holdingCost,0)+'</b><small>'+(t.holding ? t.holding+' card'+(t.holding===1?'':'s')+' still holding' : 'Everything sold')+'</small></div></div>';
+    '<div><span>In unsold items</span><b>'+money(t.holdingCost,0)+'</b><small>'+(t.holding ? t.holding+' item'+(t.holding===1?'':'s')+' still holding' : 'Everything sold')+'</small></div></div>';
   if(t.allInHours > 0){
     var mx = Math.max(t.hProfit, t.benchPay, 1);
     h += '<section class="block"><h3>Compared with $'+B+'/hr</h3><div class="bench">'+
@@ -475,7 +499,11 @@ function logOverview(t){
     (chartMode==="rate"?'<p class="note">Bars are all-in money per hour (show time plus '+LOGSET.buffer+' min). Blue beats $'+B+'/hr, red falls short. The line is the average of the last 3 shows.</p>':'')+'</section>';
   var hold = []; LOG.shows.forEach(function(sh){ sh.sales.forEach(function(r){ if(!saleDone(r)) hold.push({sh:sh, r:r, d:dayDiff(r.boughtOn||sh.date, todayStr())}); }); });
   if(hold.length){ hold.sort(function(a,b){ return (b.d||0)-(a.d||0); });
-    h += '<section class="block"><h3>Still holding ('+hold.length+')</h3><div class="plist">'+hold.map(function(x){ return '<button class="show-row" data-show="'+esc(x.sh.id)+'"><span class="show-date">'+(x.d==null?'—':x.d+' day'+(x.d===1?'':'s'))+'</span><span class="show-main"><b>'+esc(saleName(x.r))+'</b><span class="sub">Bought at '+esc(x.sh.name||'Card show')+', '+fmtDate(x.sh.date)+'</span></span><span class="show-num"><b class="num">'+money(Number(x.r.bought)||0,0)+'</b><span class="sub">paid</span></span></button>'; }).join("")+'</div></section>'; }
+    var kc = {card:0, slab:0, sealed:0}, loose = 0; hold.forEach(function(x){ kc[kindOf(x.r)]++; if(!isLinked(x.r)) loose++; });
+    var mix = [[kc.card,"raw card","raw cards"],[kc.slab,"slab","slabs"],[kc.sealed,"sealed","sealed"]].filter(function(x){ return x[0]; }).map(function(x){ return x[0]+" "+(x[0]===1?x[1]:x[2]); }).join(" · ");
+    h += '<section class="block"><h3>Still holding ('+hold.length+')</h3><p class="note" style="margin:0 0 8px">'+esc(mix)+(loose ? '. <b>'+loose+'</b> '+(loose===1?'is':'are')+' only typed text: tap <b>Find it</b> to add the picture, set and prices.' : '')+'</p><div class="plist">'+hold.map(function(x){ var r = x.r, d = detailLine(r);
+      return '<div class="hold-row">'+picHtml(r, true)+'<button class="hold-main" data-show="'+esc(x.sh.id)+'" data-rid="'+esc(r.id)+'"><b>'+esc(baseName(r))+'</b>'+(d?'<span class="sub">'+esc(d)+'</span>':'')+rowTags(r)+'<span class="sub">'+(x.d==null?'':x.d+' day'+(x.d===1?'':'s')+' · ')+esc(x.sh.name||'Card show')+', '+fmtDate(x.sh.date)+'</span></button>'+
+        '<span class="hold-side"><b class="num">'+money(Number(r.bought)||0,0)+'</b>'+actBtn(r, x.sh)+'</span></div>'; }).join("")+'</div></section>'; }
   h += '<section class="block"><h3>Card shows</h3><div class="plist">'+sortedShows(false).map(function(sh){ var s = showStats(sh);
     return '<button class="show-row" data-show="'+esc(sh.id)+'"><span class="show-date">'+fmtDate(sh.date)+'</span><span class="show-main"><b>'+esc(sh.name||"Card show")+'</b><span class="sub">'+(s.hours? s.hours+' h · ' : '')+s.sold+' sold'+(s.unsold? ' · '+s.unsold+' holding':'')+(s.roi!=null?' · '+pct(s.roi)+' return':'')+'</span>'+(sh.notes ? '<span class="show-note">📝 '+esc(sh.notes.replace(/\s+/g," ").slice(0,90))+'</span>' : '')+'</span>'+
       '<span class="show-num"><b class="num '+(s.profit>=0?'':'neg-t')+'">'+signed(s.profit)+'</b><span class="sub'+(s.beats==null?'':s.beats?' pos-t':' neg-t')+'">'+(s.allIn!=null?perHr(s.allIn)+' all-in':'')+'</span></span></button>'; }).join("")+'</div></section>';
@@ -494,6 +522,8 @@ function logBreakdowns(){
           u.items.length > 1 && w ? esc(saleName(w.r))+' <span class="'+pnCls(w.p)+'">'+signed(w.p)+'</span>' : '—']; }))+
       '<p class="note">The lowest-earning card uses how you split the batch price between cards. Before you agree to a bundle, check that every card would be a flip on its own.</p></section>';
   }
+  h += groupTable("By type", groupUnits(units, kindLabel), 'Older entries are sorted by what their name says (PSA 8, booster pack…). Open a show and change the type under <b>More details</b> if one is wrong.');
+  var langs = groupUnits(units, langLabel); if(langs.length > 1) h += groupTable("By language", langs, null);
   h += groupTable("By flip type", groupUnits(units, flipLabel), '“Not set” means the condition you bought and sold it as isn’t filled in. Open a show and tap <b>More details</b> on a card to add it.');
   h += groupTable("By era", groupUnits(units, eraLabel), null);
   h += groupTable("By vendor", groupUnits(units, vendorLabel), 'Add the vendor under <b>More details</b> on each card to see who pays best.');
@@ -518,7 +548,8 @@ function logAccuracy(){
 }
 function renderLog(){
   var t = logStats(), tab = state.logTab || load("ccs.logtab", "overview"), h = '';
-  h += '<div class="pair-intro"><div><h2>Profit Log</h2><p class="sub">Log each card show: what you paid, what you sold for, and how long you were there. Changes save on your phone right away; tap <b>Save to GitHub</b> to keep them for good. On GitHub the log is saved scrambled, so only someone with your passcode can read it.</p></div><button class="btn primary" id="newshow">+ Log a card show</button></div>';
+  h += '<div class="pair-intro"><div><h2>Profit Log</h2><p class="sub">Log each card show: what you paid, what you sold for, and how long you were there. Changes save on your phone right away; tap <b>Save to GitHub</b> to keep them for good. On GitHub the log is saved scrambled, so only someone with your passcode can read it.</p></div><div class="intro-btns"><button class="btn primary" id="quick-go" aria-expanded="'+!!state.quick+'">+ Log a purchase</button><button class="btn" id="newshow">+ Log a card show</button></div></div>';
+  if(state.quick) h += '<div class="quick"><label class="f" style="margin-bottom:10px">Card show<select id="quick-show"><option value="__new">New card show today ('+fmtDate(todayStr())+')</option>'+sortedShows(false).slice(0,25).map(function(sh){ return '<option value="'+esc(sh.id)+'"'+(sh.date===todayStr()?' selected':'')+'>'+esc(sh.name||"Card show")+' · '+fmtDate(sh.date)+'</option>'; }).join("")+'</select></label><div id="quick-f"></div></div>';
   if(!logStorageOk) h += '<p class="notice">This browser is blocking storage for the site, so unsaved changes are lost if you close it. Tap Save to GitHub before leaving.</p>';
   if(state.notice) h += '<p class="notice" role="status">'+esc(state.notice)+'</p>';
   h += backupPanelHtml();
@@ -531,12 +562,15 @@ function renderLog(){
   h += '<div class="log-lockrow"><button class="btn ghost" id="loglock">🔒 Lock on this device</button></div>';
   h += '<div class="bk-foot"><span class="sub">Backup: '+(LOG.lastBackup ? 'last saved '+fmtDate(LOG.lastBackup) : 'never saved')+'</span><button class="btn ghost" id="bk-save">Save backup</button><button class="btn ghost" id="bk-restore">Restore</button></div>';
   root.innerHTML = h;
+  document.getElementById("quick-go").addEventListener("click", function(){ state.quick = !state.quick; render(true); var n = root.querySelector("#quick-f .fnd-q"); if(n) n.focus(); });
+  if(state.quick) finder(document.getElementById("quick-f"), {add:function(e){ var v = document.getElementById("quick-show").value, sh = v==="__new" ? newShow() : showById(v); state.quick = false; addEntry(sh, e); }});
+  bindActs();
   document.getElementById("newshow").addEventListener("click", function(){ var sh = newShow(); goLog(sh.id); });
   bindBackup();
   document.getElementById("loglock").addEventListener("click", function(){
     if(pendingCount() && !confirm("You have changes not on GitHub yet. They stay on this phone and come back when you unlock. Lock now?")) return; lockLog(); });
   root.querySelectorAll("[data-ltab]").forEach(function(b){ b.addEventListener("click", function(){ state.logTab = b.getAttribute("data-ltab"); save("ccs.logtab", state.logTab); render(); }); });
-  root.querySelectorAll("[data-show]").forEach(function(b){ b.addEventListener("click", function(){ goLog(b.getAttribute("data-show")); }); });
+  root.querySelectorAll("[data-show]").forEach(function(b){ b.addEventListener("click", function(){ goLog(b.getAttribute("data-show")); var id = b.getAttribute("data-rid"); if(id) toRow(id); }); });
   [["cm-show","show"],["cm-run","run"],["cm-rate","rate"]].forEach(function(x){ var el = document.getElementById(x[0]); if(el) el.addEventListener("click", function(){ chartMode = x[1]; render(true); }); });
   var bh = document.getElementById("be-h"), bs = document.getElementById("be-s"), bo = document.getElementById("be-out");
   if(bh){ var upd = function(){ var hv = parseFloat(bh.value), sv = parseFloat(bs.value);
@@ -549,7 +583,52 @@ function renderLog(){
     lf.addEventListener("change", function(){ var v = parseFloat(lf.value); if(v>=0){ LOGSET.buffer = v; saveLogSet(); render(true); } }); }
   drawChart();
 }
-function saleImg(r){ var c = r.cardId ? cardById(r.cardId) : null; return c && c.image ? thumb(c) : (r.img || ""); }
+function saleImg(r){ var c = r.cardId && !r.img ? cardById(r.cardId) : null; return r.img || (c && c.image ? thumb(c) : ""); }
+function picHtml(r, always){ var im = saleImg(r); return im || always ? '<span class="pmini'+(kindOf(r)==="sealed"?' sq':'')+'">'+(im?'<img src="'+esc(im)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span>' : ''; }
+function toRow(id){ var el = root.querySelector('.srow[data-rid="'+id+'"]'); if(el) el.scrollIntoView({block:"center"}); return el; }
+function rowById(id){ for(var i=0;i<LOG.shows.length;i++) for(var j=0;j<LOG.shows[i].sales.length;j++) if(LOG.shows[i].sales[j].id===id) return {sh:LOG.shows[i], r:LOG.shows[i].sales[j]}; return null; }
+/* one button per entry: open the exact card or product with its grade and language set, or find it if it's only typed text */
+function actBtn(r){ if(!window.CCSFIND) return "";
+  if(!isLinked(r)) return '<button class="btn sm" data-find="'+esc(r.id)+'">Find it</button>';
+  if(r.lang==="ko" || r.lang==="zh" || (r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l)) return "";  // the site has no Korean or Chinese prices, and the English ones would mislead
+  return '<button class="btn sm" data-price="'+esc(r.id)+'">Prices</button>'; }
+function bindActs(){
+  root.querySelectorAll("[data-find]").forEach(function(b){ b.addEventListener("click", function(){ var x = rowById(b.getAttribute("data-find")); if(!x) return; state.match = state.match===x.r.id && state.view==="show" ? null : x.r.id;
+    if(state.view==="show"){ render(true); } else goLog(x.sh.id); toRow(x.r.id); }); });
+  root.querySelectorAll("[data-price]").forEach(function(b){ b.addEventListener("click", function(){ var x = rowById(b.getAttribute("data-price")); if(!x) return; var was = b.textContent; b.disabled = true; b.textContent = "Opening…";
+    window.CCSFIND.open(x.r, x.r.ref ? null : cardById(x.r.cardId)).then(function(ok){ b.disabled = false; b.textContent = ok ? was : "Not found"; }, function(){ b.disabled = false; b.textContent = "Try again"; }); }); });
+}
+function addEntry(sh, e){ var r = normSale(Object.assign({id:uid("r"), cardId:null, sold:"", status:"holding"}, sh.date===todayStr() ? {} : {boughtOn:todayStr()}, e)); sh.sales.push(r); saveLog();
+  state.match = null; if(state.view==="show" && state.showId===sh.id) render(true); else goLog(sh.id);
+  var el = toRow(r.id), b = el && el.querySelector("input.sb"); if(b && !isNum(r.bought)) b.focus(); }
+/* the search box: reads the line, then lists cards and sealed product that fit */
+function finder(host, o){
+  if(!window.CCSFIND){ host.innerHTML = '<p class="note">Search is still loading. Reopen this tab in a moment.</p>'; return; }
+  host.innerHTML = '<div class="padd fnd"><label class="search"><input class="fnd-q" type="search" aria-label="'+esc(o.label||"What did you buy?")+'" placeholder="'+esc(o.label||"What did you buy?")+'" autocomplete="off" autocapitalize="off" value="'+esc(o.text||"")+'"></label>'+
+    (o.text ? '' : '<p class="note fnd-tip">Type it how you’d say it: <b>hoopa psa 8 japanese promo</b>, <b>rayquaza holon phantoms reverse lp</b>, <b>2x roaring skies sleeved packs $170</b>.</p>')+'<div class="fnd-read"></div><div class="padd-res"></div></div>';
+  var q = host.querySelector(".fnd-q"), res = host.querySelector(".padd-res"), rd = host.querySelector(".fnd-read"), n = 0, timer = null, items = [], shown = {};
+  function reads(p){ var t = [KINDS[p.kind]]; if(p.grade) t.push(p.grade); if(p.lang) t.push(LANGN[p.lang]); if(p.print) t.push(p.print); if(p.cond) t.push(LCONDS[p.cond]); if(p.qty) t.push(p.qty+" ×"); if(p.paid!=="") t.push("Paid "+money(p.paid));
+    rd.innerHTML = p.q||t.length>1 ? 'Read as '+t.map(function(x){ return '<span class="pill est">'+esc(x)+'</span>'; }).join("") : ''; }
+  function plain(p, raw){ var e = {kind:p.kind, label:(p.q||raw).slice(0,80)}; if(p.grade) e.grade = p.grade; if(p.lang) e.lang = p.lang; if(p.qty) e.qty = p.qty; if(p.print) e.print = p.print; if(p.cond) e.from = p.cond; if(p.paid!=="") e.bought = p.paid; return e; }
+  function draw(R, raw){ items = []; var h = '';
+    R.secs.forEach(function(s, k){ var max = shown[k] || (R.secs.length > 1 ? 4 : 8);
+      h += '<h4>'+esc(s.t)+' <span class="sub">'+s.items.length+(s.items.length>=150?'+':'')+'</span></h4>'+s.items.slice(0,max).map(function(e){ items.push(e); var d = detailLine(e);
+        return '<button data-pick="'+(items.length-1)+'"><span class="ccell"><span class="rthumb">'+(e.img?'<img src="'+esc(e.img)+'" alt="" loading="lazy" onerror="this.remove()"'+(e.kind==="sealed"?' style="object-fit:contain"':'')+'>':'')+'</span><span><b>'+esc(e.label)+'</b><span class="sub">'+esc(d)+(e.ref.sp?' · '+esc(e.ref.sp):'')+'</span></span></span><span class="sub addl">'+(o.verb||'+ Add')+'</span></button>'; }).join("")+
+        (s.items.length>max ? '<button class="fnd-more" data-fmore="'+k+'">Show '+Math.min(12,s.items.length-max)+' more</button>' : ''); });
+    if(!R.secs.length) h += '<p class="note">'+(R.failed ? 'Couldn’t load the card lists. Check your connection and type again.' : !R.p.q ? 'Add the card or product name.' : 'No match. Try the name and set, or the name and number.')+'</p>';
+    if(!o.noPlain) h += '<button data-plain="1"><span>Not listed? Save “<b>'+esc(raw)+'</b>” as typed</span><span class="sub addl">+ Add</span></button>';
+    res.innerHTML = h;
+    res.querySelectorAll("[data-pick]").forEach(function(b){ b.addEventListener("click", function(){ o.add(clone(items[+b.getAttribute("data-pick")])); }); });
+    res.querySelectorAll("[data-fmore]").forEach(function(b){ b.addEventListener("click", function(){ var k = +b.getAttribute("data-fmore"); shown[k] = (shown[k] || (R.secs.length > 1 ? 4 : 8))+12; draw(R, raw); }); });
+    var pl = res.querySelector("[data-plain]"); if(pl) pl.addEventListener("click", function(){ o.add(plain(R.p, raw)); });
+  }
+  function go(){ var raw = q.value.trim(), my = ++n; shown = {}; if(raw.length < 2){ res.innerHTML = ""; rd.innerHTML = ""; return; }
+    reads(window.CCSFIND.parse(raw)); if(!res.children.length) res.innerHTML = '<p class="note">Searching…</p>';
+    window.CCSFIND.search(raw).then(function(R){ if(my===n && host.isConnected) draw(R, raw); }); }
+  q.addEventListener("input", function(){ var t = host.querySelector(".fnd-tip"); if(t) t.hidden = !!q.value; clearTimeout(timer); n++; timer = setTimeout(go, 300); });
+  q.addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); clearTimeout(timer); go(); q.blur(); } });
+  if(o.text) go();
+}
 function renderShow(){
   var sh = showById(state.showId); if(!sh){ state.view = "log"; return renderLog(); }
   var s = showStats(sh), B = LOGSET.bench, h = '';
@@ -558,7 +637,7 @@ function renderShow(){
     (state.logConfirm==="del" ? '<span>Delete this show and its log?</span><button class="btn danger" id="sdel-yes">Delete</button><button class="btn" id="sdel-no">Keep</button>' : '<button class="btn ghost" id="sdel">Delete show</button>')+'</div></div>';
   h += '<div class="show-fields"><label class="f">Date<input type="date" id="sdate" value="'+esc(sh.date||"")+'"></label><label class="f">Hours at the show<input type="number" id="shours" min="0" step="0.25" inputmode="decimal" placeholder="e.g. 5.5" value="'+esc(isNum(sh.hours)?sh.hours:"")+'"></label><label class="f">Fees and gas<input type="number" id="scosts" min="0" step="0.01" inputmode="decimal" placeholder="$0" value="'+esc(isNum(sh.costs)?sh.costs:"")+'"></label></div>';
   h += '<div class="psum"><div class="psum-main"><span class="lbl">Profit from this show</span><b class="num '+(s.profit>=0?'pos-t':'neg-t')+'">'+signed(s.profit)+'</b>'+(s.allIn!=null?'<span class="pill '+(s.beats?'pos':'neg')+'">'+perHr(s.allIn)+' all-in</span>':'')+(s.roi!=null?'<span class="pill est">'+pct(s.roi)+' return</span>':'')+'</div>'+
-    '<div class="psum-stats"><div><span>You paid</span><b class="num">'+money(s.spent,0)+'</b><small>'+sh.sales.length+' card'+(sh.sales.length===1?'':'s')+(s.costs?' · '+money(s.costs,0)+' fees and gas':'')+'</small></div><div class="v"><span>You sold for</span><b class="num">'+money(s.got,0)+'</b><small>'+s.sold+' sold'+(s.traded?' ('+s.traded+' traded)':'')+'</small></div><div><span>Still holding</span><b class="num">'+s.unsold+'</b><small>'+(s.unsold? money(s.unsoldCost,0)+' paid, not counted yet' : 'Everything sold')+'</small></div></div>';
+    '<div class="psum-stats"><div><span>You paid</span><b class="num">'+money(s.spent,0)+'</b><small>'+sh.sales.length+' item'+(sh.sales.length===1?'':'s')+(s.costs?' · '+money(s.costs,0)+' fees and gas':'')+'</small></div><div class="v"><span>You sold for</span><b class="num">'+money(s.got,0)+'</b><small>'+s.sold+' sold'+(s.traded?' ('+s.traded+' traded)':'')+'</small></div><div><span>Still holding</span><b class="num">'+s.unsold+'</b><small>'+(s.unsold? money(s.unsoldCost,0)+' paid, not counted yet' : 'Everything sold')+'</small></div></div>';
   if(s.hours > 0){ var need = s.target, prog = need > 0 ? Math.max(0, Math.min(1, s.profit/need)) : 1;
     h += '<div class="be-row"><div class="meter" role="img" aria-label="'+Math.round(prog*100)+' percent of the profit needed to beat '+B+' dollars an hour"><i class="'+(s.profit>=need?'up':'down')+'" style="width:'+(prog*100)+'%"></i></div>'+
       '<p class="sub">To beat <b>$'+B+'/hr</b> over '+(Math.round(s.allInHours*100)/100)+' hours ('+s.hours+' here plus '+LOGSET.buffer+' min), this show needs <b>'+signed(need)+'</b>'+(s.spent>0?', a '+pct(need/s.spent*100)+' return on what you paid':'')+'. '+(s.profit>=need?'<b class="pos-t">Beat it by '+money(s.profit-need,0)+'.</b>':'<b class="neg-t">'+money(need-s.profit,0)+' short.</b>')+'</p></div>'; }
@@ -570,17 +649,24 @@ function renderShow(){
   var vendors = {}; LOG.shows.forEach(function(x){ x.sales.forEach(function(r){ if(r.vendor) vendors[r.vendor.trim()] = 1; }); });
   var bids = []; sh.sales.forEach(function(r){ if(r.batch && bids.indexOf(r.batch)<0) bids.push(r.batch); });
   var condOpts = function(v){ return '<option value="">Not set</option>'+Object.keys(LCONDS).map(function(k){ return '<option value="'+k+'"'+(v===k?' selected':'')+'>'+LCONDS[k]+'</option>'; }).join(""); };
-  h += '<section class="block"><h3>Cards ('+sh.sales.length+')</h3>';
+  h += '<section class="block"><h3>Items ('+sh.sales.length+')</h3>';
   if(!sh.sales.length) h += '<div class="empty">No cards yet. Add the cards you bought or sold at this show below, or use <b>Add to Profit Log</b> on a card page.</div>';
   else h += '<datalist id="vendor-list">'+Object.keys(vendors).sort().map(function(v){ return '<option value="'+esc(v)+'">'; }).join("")+'</datalist><div class="plist pitems">'+sh.sales.map(function(r,i){
-      var st = saleStatus(r), p = saleProfit(r), im = saleImg(r), ex = saleExpected(r);
+      var st = saleStatus(r), p = saleProfit(r), dl = detailLine(r), ex = saleExpected(r);
       var tags = []; if(r.batch) tags.push(batchName(r.batch, sh)); if(r.from && r.to) tags.push(LCONDS[r.from]+' → '+LCONDS[r.to]); if(r.vendor) tags.push(r.vendor);
-      return '<div class="prow2 srow"><div class="top2"><span class="ccell">'+(im?'<span class="pmini"><img src="'+esc(im)+'" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>':'')+'<b>'+esc(saleName(r))+'</b></span><button class="xbtn" data-sx="'+i+'" aria-label="Remove '+esc(saleName(r))+'">×</button></div>'+
+      return '<div class="prow2 srow" data-rid="'+esc(r.id)+'"><div class="top2"><span class="ccell">'+picHtml(r)+'<span><b>'+esc(baseName(r))+'</b>'+(dl?'<span class="sub">'+esc(dl)+'</span>':'')+rowTags(r)+'</span></span><button class="xbtn" data-sx="'+i+'" aria-label="Remove '+esc(saleName(r))+'">×</button></div>'+
         '<div class="pfields three"><label>Status<select class="sst" data-i="'+i+'"><option value="sold"'+(st==="sold"?' selected':'')+'>Sold</option><option value="holding"'+(st==="holding"?' selected':'')+'>Holding</option><option value="traded"'+(st==="traded"?' selected':'')+'>Traded</option></select></label>'+
-        '<label>Bought for<input class="sb" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" value="'+esc(isNum(r.bought)?r.bought:"")+'"></label>'+
+        '<label>'+(r.qty?'Paid for all '+r.qty:'Bought for')+'<input class="sb" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" value="'+esc(isNum(r.bought)?r.bought:"")+'"></label>'+
         '<label>'+(st==="traded"?'Trade value':'Sold for')+'<input class="ss" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" placeholder="'+(st==="holding"?'Not sold yet':'')+'" value="'+esc(st!=="holding"&&isNum(r.sold)?r.sold:"")+'"></label></div>'+
-        '<div class="meta">'+(p==null?(st==="holding"?'Holding · not counted yet':'Add the '+(st==="traded"?'trade value':'sale price')+' to count it'):'Profit <b class="num '+(p>=0?'pos-t':'neg-t')+'">'+signed(p)+'</b>')+(tags.length?' · '+esc(tags.join(' · ')):'')+'</div>'+
+        '<div class="meta">'+(p==null?(st==="holding"?'Holding · not counted yet':'Add the '+(st==="traded"?'trade value':'sale price')+' to count it'):'Profit <b class="num '+(p>=0?'pos-t':'neg-t')+'">'+signed(p)+'</b>')+(tags.length?' · '+esc(tags.join(' · ')):'')+(r.qty && isNum(r.bought)?' · '+money(Number(r.bought)/r.qty)+' each':'')+'</div>'+
+        '<div class="acts">'+actBtn(r)+'</div>'+(state.match===r.id?'<div class="matchp" id="matchp"></div>':'')+
         '<details class="sx" data-sid="'+esc(r.id)+'"'+(state.sxOpen[r.id]?' open':'')+'><summary>More details</summary><div class="pfields sx-grid">'+
+          '<label>Type<select class="sxf" data-f="kind" data-i="'+i+'">'+Object.keys(KINDS).map(function(k){ return '<option value="'+k+'"'+(kindOf(r)===k?' selected':'')+'>'+KINDS[k]+'</option>'; }).join("")+'</select></label>'+
+          '<label>Language<select class="sxf" data-f="lang" data-i="'+i+'">'+Object.keys(LANGN).map(function(k){ return '<option value="'+k+'"'+(langOf(r)===k?' selected':'')+'>'+LANGN[k]+'</option>'; }).join("")+'</select></label>'+
+          '<label>Set<input class="sxf" data-f="set" data-i="'+i+'" maxlength="80" placeholder="e.g. Neo Discovery" value="'+esc(r.set||"")+'"></label>'+
+          '<label>Card number<input class="sxf" data-f="num" data-i="'+i+'" maxlength="20" placeholder="e.g. 13/75" value="'+esc(r.num||"")+'"></label>'+
+          '<label>Grade<input class="sxf" data-f="grade" data-i="'+i+'" maxlength="12" autocapitalize="characters" placeholder="e.g. PSA 8" value="'+esc(r.grade||"")+'"></label>'+
+          '<label>How many<input class="sxf" data-f="qty" data-i="'+i+'" type="number" min="1" step="1" inputmode="numeric" value="'+(r.qty||1)+'"></label>'+
           '<label>Vendor<input class="sv" data-i="'+i+'" list="vendor-list" maxlength="40" placeholder="Who you sold to" value="'+esc(r.vendor||"")+'"></label>'+
           '<label>Batch<select class="sbt" data-i="'+i+'"><option value="">Not in a batch</option>'+bids.map(function(b){ return '<option value="'+esc(b)+'"'+(r.batch===b?' selected':'')+'>'+esc(batchName(b, sh))+'</option>'; }).join("")+'<option value="__new">New batch</option></select></label>'+
           '<label>Bought as<select class="sfr" data-i="'+i+'">'+condOpts(r.from)+'</select></label>'+
@@ -588,9 +674,10 @@ function renderShow(){
           '<label>Bought on<input class="sbo" data-i="'+i+'" type="date" value="'+esc(r.boughtOn||sh.date||"")+'"></label>'+
           '<label>Sold on<input class="sso" data-i="'+i+'" type="date" value="'+esc(r.soldOn||(st==="holding"?"":sh.date)||"")+'"></label>'+
           '<label class="pf-paid">Expected sale<input class="sex" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" placeholder="'+(ex?'Estimate '+money(ex.v,0):'What you expected to get')+'" value="'+esc(isNum(r.expected)?r.expected:"")+'"></label>'+
+          (isLinked(r)?'<button class="btn sm pf-paid" data-find="'+esc(r.id)+'">Wrong card? Find another</button>':'')+
         '</div></details></div>'; }).join("")+'</div>';
   h += '<p class="note">Set a card to <b>Holding</b> until it sells; holding cards don’t count toward profit yet. Cards in the same batch are judged together in Breakdowns.</p></section>';
-  h += '<div class="padd"><label class="search"><span class="sub">Add a card</span><input id="sadd-q" type="search" placeholder="Type a card name" autocomplete="off"></label><div class="padd-res" id="sadd-res"></div></div>';
+  h += '<section class="block"><h3>Add a card, slab or sealed product</h3><div id="sadd"></div></section>';
   root.innerHTML = h;
   function redraw(){ saveLog(); var y = window.scrollY; render(); window.scrollTo(0,y); }
   var nt = document.getElementById("snotes"), nst = document.getElementById("snotes-st"), nn = document.getElementById("snotes-n"), ntimer = null;
@@ -619,16 +706,19 @@ function renderShow(){
   root.querySelectorAll("input.sex").forEach(function(inp){ inp.addEventListener("change", function(){ row(inp).expected = num(inp); redraw(); }); });
   root.querySelectorAll("details.sx").forEach(function(d){ d.addEventListener("toggle", function(){ state.sxOpen[d.getAttribute("data-sid")] = d.open; }); });
   root.querySelectorAll("[data-sx]").forEach(function(b){ b.addEventListener("click", function(){ sh.sales.splice(+b.getAttribute("data-sx"),1); redraw(); }); });
-  var q = document.getElementById("sadd-q"), res = document.getElementById("sadd-res");
-  function addRow(r){ sh.sales.push(r); saveLog(); render(); var n = document.getElementById("sadd-q"); if(n) n.focus(); }
-  q.addEventListener("input", function(){
-    var raw = q.value.trim(); if(!raw){ res.innerHTML = ""; return; }
-    var hits = searchCards(raw);
-    res.innerHTML = hits.map(function(c){ return '<button data-sadd="'+esc(c.id)+'"><span><span class="rthumb">'+(c.image?'<img src="'+esc(thumb(c))+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span><b>'+esc(title(c))+'</b> <span class="sub">'+esc(c.set||"")+(c.number?' · #'+esc(c.number):'')+'</span></span></span><span class="sub">+ Add</span></button>'; }).join("")+
-      '<button data-snew="1"><span>Add “<b>'+esc(raw)+'</b>”</span><span class="sub">+ Add</span></button>';
-    res.querySelectorAll("[data-sadd]").forEach(function(b){ b.addEventListener("click", function(){ addRow({id:uid("r"), cardId:b.getAttribute("data-sadd"), label:"", bought:"", sold:"", status:"holding"}); }); });
-    res.querySelector("[data-snew]").addEventListener("click", function(){ addRow({id:uid("r"), cardId:null, label:raw.slice(0,80), bought:"", sold:"", status:"holding"}); });
-  });
+  root.querySelectorAll(".sxf").forEach(function(el){ el.addEventListener("change", function(){ var r = row(el), f = el.getAttribute("data-f"), v = el.value.trim();
+    if(f==="grade"){ v = normGrade(/^\d/.test(v) ? "PSA "+v : v); if(v) r.kind = "slab"; }
+    if(f==="kind" && v!=="slab") delete r.grade;
+    if(f==="qty"){ v = Math.round(Number(v)); if(!(v>1)) v = ""; }
+    if(v) r[f] = v; else delete r[f]; redraw(); }); });
+  bindActs();
+  finder(document.getElementById("sadd"), {add:function(e){ addEntry(sh, e); }});
+  var mp = document.getElementById("matchp"), mr = mp && sh.sales.filter(function(r){ return r.id===state.match; })[0];
+  // matching an entry keeps what you logged (prices, dates, vendor, batch) and only fills in what it is
+  if(mr) finder(mp, {label:"Name, set, number, grade, language…", text:mr.ref ? "" : mr.cardId ? baseName(mr) : mr.label, verb:"This one", noPlain:true, add:function(e){
+    var had = {lang:mr.lang, grade:mr.grade, qty:mr.qty, print:mr.print}; ["bought","from"].forEach(function(k){ if(mr[k]!=="" && mr[k]!=null) delete e[k]; });
+    if(had.grade && !e.grade && e.kind!=="sealed"){ e.grade = had.grade; e.kind = "slab"; } if(had.qty && !e.qty) e.qty = had.qty;
+    ["print","grade","img","era","set","num"].forEach(function(k){ delete mr[k]; }); Object.assign(mr, e, {cardId:null}); state.match = null; redraw(); toRow(mr.id); }});
 }
 function render(keepScroll){
   if(!root) return; var y = window.scrollY;

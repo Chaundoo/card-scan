@@ -135,6 +135,33 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
 #v-log .rthumb img{width:100%;height:100%;object-fit:cover;display:block}
 #v-log .notice{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--gold-soft);color:var(--gold-ink);font-size:13.5px}
 #v-log .btn.sm{padding:5px 10px;font-size:13px}
+#v-log .fnd-read{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
+#v-log .fnd .search{padding:0;border:none;background:transparent}
+#v-log .fnd .search input{padding:11px 12px;font-size:16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+#v-log .fnd h4{margin:12px 0 0;font-size:13px;font-weight:700;color:var(--ink)}
+#v-log .fnd h4 .sub{font-weight:400}
+#v-log .padd-res button b{overflow-wrap:anywhere}
+#v-log .padd-res .addl{flex:none}
+#v-log .padd-res .fnd-more{justify-content:center;color:var(--muted);font-weight:600}
+#v-log .quick{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+#v-log .quick .padd{margin:0}
+#v-log .quick select{width:100%;font-size:16px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 9px;color:var(--ink)}
+#v-log .intro-btns{display:flex;flex-wrap:wrap;gap:8px}
+#v-log .hold-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#v-log .hold-row:last-child{border-bottom:none}
+#v-log .hold-row .pmini{width:44px;height:61px;display:block}
+#v-log .hold-row .pmini.sq img,#v-log .srow .pmini.sq img{object-fit:contain}
+#v-log .hold-row .pmini:empty{border:1px dashed var(--line);background:transparent}
+#v-log .hold-main{flex:1;min-width:0;text-align:left;background:transparent;border:none;padding:0;color:inherit}
+#v-log .hold-main b{display:block;font-size:15px;overflow-wrap:anywhere}
+#v-log .hold-main .sub{display:block}
+#v-log .hold-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#v-log .hold-side b{font-size:16px}
+#v-log .srow .ccell{align-items:flex-start}
+#v-log .srow .ccell .sub{display:block}
+#v-log .srow .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#v-log .tagr{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+#v-log .matchp{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 #v-log .pi .pmini{margin-top:2px}
 #v-log .cname .sub{display:block;font-size:12px}
 @media (max-width:480px){#v-log .pi .pmini{display:none}}
@@ -668,6 +695,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
           <div class="links" id="sp-links"></div>
         </details>
       </div>
+      <div class="panel" id="sp-log" hidden></div>
     </div>
   </section>
 
@@ -716,7 +744,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=1"></script>
+<script src="log.js?v=2"></script>
 <script>
 (()=>{
 'use strict';
@@ -1460,7 +1488,7 @@ function jaCodeIn(raw,total,sets){const by=c=>sets.find(s=>s.id.toLowerCase()===
   const t=deacc(raw).toLowerCase();for(const k of Object.keys(JA_SET_EN).sort((a,b)=>b.length-a.length)){const i=t.search(new RegExp('(?<![a-z0-9/])'+k+'(?![a-z0-9/])'));if(i>=0&&by(JA_SET_EN[k]))return {id:JA_SET_EN[k],text:k,sure:!/^(pokemon 151|151|black bolt|white flare)$/.test(k)}}
   // any other Japanese set by its TCGplayer name (Miracle Crystal, Cruel Traitor…); shared with an English set = not certain
   for(const s of sets){if(!s.gid)continue;const n=deacc(s.name.replace(/^[^:]{1,8}:\s*/,'')).toLowerCase();if(n.length<8||/promo|expansion pack|starter|deck|entry pack/.test(n))continue;
-    if(t.includes(n))return {id:s.id,gid:s.gid,text:n,sure:!EN_SETN.has(normName(n))}}
+    if((' '+t.replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+n.replace(/[^a-z0-9]+/g,' ').trim()+' '))return {id:s.id,gid:s.gid,text:n,sure:!EN_SETN.has(normName(n))}}
   return null}
 let EN_SETN=new Set();
 const dropText=(raw,x)=>x?raw.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ').replace(/\s+/g,' ').trim():raw;
@@ -1513,7 +1541,7 @@ async function allSearch(raw,num,total){
     ask&&ask!=='ja'?[]:jaSearch(jaRaw,num,total,code,jaText).catch(()=>[])]);
   const q=en.q;let main=en.out.filter(c=>!/^(P-[A-Z]|[A-Z]\d+[a-z]?)-/.test(c.id)),lang=EU.includes(ask)?ask:'';
   if(q&&q.core&&!q.species&&q.core.length>=4&&ask!=='en'&&ask!=='ja'&&!main.some(c=>c._ns>=2)){const e=await euSearch(q,lang,num||q.num,total||q.total).catch(()=>null);if(e){main=e.out;lang=e.l}}
-  const enHit=c=>num&&normNum(c.localId)===normNum(num)&&(!total||String(c.official)===String(+total||total));
+  const hn=num||(q&&q.num)||'',ht=total||(q&&q.total)||'',enHit=c=>hn&&normNum(c.localId)===normNum(hn)&&(!ht||String(c.official)===String(+ht||ht)); // the number may be typed in the name box
   const jaFirst=ask==='ja'||jaText||!!(code&&code.sure)||(ja.some(c=>c._hit)&&!main.some(enHit));
   if(ask==='ja')main=main.map(c=>({...c,plang:'ja'}));else if(lang)main=main.map(c=>({...c,plang:lang}));
   const secMain=ask==='ja'?'Not above? English card with the same art, opens as Japanese':lang?PLANG[lang]:'English';
@@ -1621,6 +1649,7 @@ function liveSave(k,v){const a=liveAll();a[k]=v;const keys=Object.keys(a);
 function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Object.keys(a))if(k.startsWith(prefix))for(const s of Object.values(a[k])){n++;at=Math.max(at,s.at)}return n?{n,at}:null}
 const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+((prints[pIdx]&&prints[pIdx].special)?'sp'+prints[pIdx].pid:pIdx)+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
 async function openCard(m){
+  if(gradeBack!=null&&!m._log){grade=gradeBack;gradeBack=null;if(!psaG())srcTab='tcg'}
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
   card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList'].forEach(x=>$('#src-'+x).innerHTML='');$('#pins-panel').hidden=true;
   $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=picTag({...m,custom:false},true);
@@ -1921,7 +1950,7 @@ function renderGradeBar(){const g=psaG();
   $('#grade-seg').hidden=!g;$$('#grade-seg button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
   $('#grade-note').textContent=g?'PSA '+g+' slabs of the printing you picked · eBay only (TCGplayer doesn\'t sell slabs)':'';
   {const cf=$('#cond-field');if(cf)cf.hidden=!!g}}
-function setGrade(g){grade=g;ls.set('grade',g);if(g!=='raw')ls.set('psaLast',g);if(g!=='raw'&&srcTab==='tcg')srcTab='ebaySold';if(g==='raw'&&!(jpTwin||(card&&card.custom)))srcTab='tcg';if(card)renderCard();else renderGradeBar()}
+function setGrade(g){gradeBack=null;grade=g;ls.set('grade',g);if(g!=='raw')ls.set('psaLast',g);if(g!=='raw'&&srcTab==='tcg')srcTab='ebaySold';if(g==='raw'&&!(jpTwin||(card&&card.custom)))srcTab='tcg';if(card)renderCard();else renderGradeBar()}
 $('#kind-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k==='raw')setGrade('raw');else if(!psaG())setGrade(String(ls.get('psaLast','10')))});
 $('#grade-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setGrade(b.dataset.g)});
 $('#c-num').addEventListener('change',()=>{if(!card)return;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=$('#c-num').value.trim();ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks();renderSources();renderMath()});
@@ -2618,8 +2647,6 @@ async function cfzMap(){
 }
 const cfzInbox=()=>{try{const v=JSON.parse(localStorage.getItem('cfz.inbox')||'[]');return Array.isArray(v)?v:[]}catch{return []}};
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function cfzLabel(){const off=card.set&&card.set.cardCount&&card.set.cardCount.official;const p=prints[pIdx]||{};
-  return [card.name+(jpTwin?' (Japanese)':''),(card.set&&card.set.name)||'',card.localId?'#'+card.localId+(off&&/^\d+$/.test(card.localId)?'/'+off:''):'',p.label&&!/^(Normal|Standard|As added|Details unavailable)$/i.test(p.label)?p.label:''].filter(Boolean).join(' · ').slice(0,80)}
 async function renderCfz(){
   const el=$('#cfz-panel');if(!card){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<h2>Profit Log</h2><p class="note">Loading your profit log…</p>';
@@ -2629,7 +2656,8 @@ async function renderCfz(){
   // this card's history: matched by TCGplayer ID (cards on Card Flipz) or by the name written on custom entries
   const pids=new Set(prints.map(p=>p.pid).filter(Boolean).map(String));const nm=normName(card.name);
   const hist=[];for(const sh of log.shows)for(const r of sh.sales||[]){const c=r.cardId&&map[r.cardId];
-    const hit=(c&&c[1]&&pids.has(String(c[1])))||(c&&!c[1]&&normName(c[0]).startsWith(nm)&&normNum(c[2])===normNum(card.localId))||(!r.cardId&&normName(r.label||'').startsWith(nm)&&(!card.localId||String(r.label||'').includes(card.localId)));
+    const cl=jpTwin||card.lang==='ja'?'ja':plang;
+    const hit=r.ref?(r.ref.t==='c'&&(r.lang||'en')===cl&&(r.ref.id===card.id||prints.some(p=>p.tj&&r.ref.id==='tj-'+p.pid))):(c&&c[1]&&pids.has(String(c[1])))||(c&&!c[1]&&normName(c[0]).startsWith(nm)&&normNum(c[2])===normNum(card.localId))||(!r.cardId&&normName(r.label||'').startsWith(nm)&&(!card.localId||String(r.label||'').includes(card.localId)));
     if(hit)hist.push({sh,r,name:c?c[0]:r.label})}
   const done=hist.filter(h=>h.r.sold!==''&&h.r.sold!=null&&h.r.status!=='holding');
   const prof=done.reduce((a,h)=>a+(+h.r.sold-(+h.r.bought||0)),0);
@@ -2637,7 +2665,7 @@ async function renderCfz(){
   const L=CFZ_CONDS[cond]||'lp';
   el.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Profit Log</h2><button class="btn sm" id="cfz-golog">Open Profit tab</button></div>
    ${hist.length?`<p class="note" style="margin:6px 0">You've logged this card ${hist.length} time${hist.length===1?'':'s'}${done.length?` · ${money(prof)} profit on ${done.length} sold`:''}.</p>
-   <table class="t">${hist.slice(0,8).map(h=>`<tr><td><div class="ttl">${esc(h.sh.name||'Card show')}</div><div class="sub">${esc(h.sh.date||'')}</div></td><td class="r">paid ${money(+h.r.bought||0)}</td><td class="r">${h.r.sold!==''&&h.r.sold!=null&&h.r.status!=='holding'?'sold '+money(+h.r.sold):'<span class="pill warn">holding</span>'}</td></tr>`).join('')}</table>`:'<p class="note" style="margin:6px 0">No entries for this card in your profit log yet.</p>'}
+   <table class="t">${hist.slice(0,8).map(h=>`<tr><td><div class="ttl">${esc(h.sh.name||'Card show')}</div><div class="sub">${esc([h.sh.date,h.r.grade,h.r.print].filter(Boolean).join(' · '))}</div></td><td class="r">paid ${money(+h.r.bought||0)}</td><td class="r">${h.r.sold!==''&&h.r.sold!=null&&h.r.status!=='holding'?'sold '+money(+h.r.sold):'<span class="pill warn">holding</span>'}</td></tr>`).join('')}</table>`:'<p class="note" style="margin:6px 0">No entries for this card in your profit log yet.</p>'}
    <div class="row" style="margin-top:10px">
      <label class="field" style="flex:1 1 100%"><span>Card show</span><select id="cfz-show"><option value="__new">New card show today</option>${opts}</select></label>
      <label class="field" id="cfz-newname-w" style="flex:1 1 100%"><span>New show name</span><input id="cfz-newname" placeholder="Card show" autocomplete="off"></label>
@@ -2655,10 +2683,9 @@ async function renderCfz(){
     const bought=parseFloat($('#cfz-bought').value),soldV=$('#cfz-sold').value.trim(),sold=parseFloat(soldV);
     if(!(bought>=0)){$('#cfz-bought').focus();return}
     const p=prints[pIdx]||{};const cfzId=Object.keys(map).find(id=>map[id][1]&&p.pid&&String(map[id][1])===String(p.pid))||null;
-    const slab=psaG();const sale={id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),cardId:slab?null:cfzId,label:cfzId&&!slab?'':cfzLabel()+(slab?' PSA '+slab:''),bought,sold:soldV===''?'':sold,status:soldV===''?'holding':'sold',
+    const slab=psaG(),cl=jpTwin||card.lang==='ja'?'ja':plang;const sale={id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),cardId:slab||cl!=='en'?null:cfzId,...pfCurrent(),bought,sold:soldV===''?'':sold,status:soldV===''?'holding':'sold',
       from:$('#cfz-from').value,to:$('#cfz-to').value,boughtOn:todayStr()};
     if(soldV!=='')sale.soldOn=todayStr();const v=$('#cfz-vendor').value.trim();if(v)sale.vendor=v;if(lastMV)sale.expected=Math.round(lastMV*S.vendor)/100;
-    if(!cfzId&&card.image&&!card.custom){const u=imgUrl(card.image);if(/^https:/.test(u||''))sale.img=u}
     const isNew=sel.value==='__new';
     const sh=CCSLOG.addSale(isNew?null:sel.value,isNew?($('#cfz-newname').value.trim()||'Card show'):'',sale);
     if(!sh){msg('#cfz-msg','Unlock the Profit tab first.','bad');return}
@@ -2719,7 +2746,10 @@ const S_ABBR=[[/\betbs?\b/g,'elite trainer box'],[/\bpc\b/g,'pokemon center'],[/
 const S_STOP=new Set(['pokemon','tcg','sealed','the','a','of','and','english','new','factory','japanese','japan','jp','jpn','product']);
 function sTokEq(q,w){if(q===w)return true;if(/^\d+$/.test(q)||/^\d+$/.test(w))return q.replace(/^0+/,'')===w.replace(/^0+/,'');
   if(q.length>=3&&w.startsWith(q))return true;return q.length>=5&&w.length>=5&&lev(q,w)<=1}
-function sealedSearch(rows,raw){
+function sealedSearch(rows,raw,again){
+  // Japanese sets go by a few English names (Terastal Festival, VSTAR Universe): nothing found under one, try the set's code
+  if(!again&&rows.length&&rows[0].lang==='ja'){const hit=sealedSearch(rows,raw,true);if(hit.length)return hit;
+    const t=deacc(raw).toLowerCase(),k=Object.keys(JA_SET_EN).sort((a,b)=>b.length-a.length).find(k=>t.includes(k));return k?sealedSearch(rows,t.replace(k,JA_SET_EN[k]),true):[]}
   let q=sNorm(raw);for(const[re,to]of S_ABBR)q=q.replace(re,to);
   const toks=q.trim().split(' ').filter(Boolean).map(sStem).filter(t=>!S_STOP.has(t));if(!toks.length)return [];
   const out=[];
@@ -2755,7 +2785,7 @@ function openSealed(r){
   const p=SEALED.prod;
   $('#sp-art').innerHTML=sImg(p.pid,true);$('#sp-name').textContent=p.name;
   $('#sp-set').textContent=[p.set,p.lang==='ja'?'Japanese':'English','Sealed'].filter(Boolean).join(' · ');
-  $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();window.scrollTo(0,0)}
+  $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();sRenderLog();window.scrollTo(0,0)}
 function sCloseView(){$('#sp-view').hidden=true;$('#sp-search').hidden=false;if(!$('#sp-q-in').value.trim())sRenderRecent()}
 // eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC).
 // TCGplayer's [Glaceon/Vaporeon…] and (Exclusive) notes are dropped: sellers rarely type them, so they'd hide real sales.
@@ -2975,7 +3005,90 @@ $('#sp-cam').addEventListener('change',e=>{const f=e.target.files&&e.target.file
 $('#sp-snap').addEventListener('pointerdown',()=>{sealedPicInfo().then(i=>{if(i)pmIsCached().then(ok=>{if(ok)loadSealedPM(SEALED.lang,()=>{}).catch(()=>{})})}).catch(()=>{})},{once:true});
 
 
-if(DEBUG)window.__ccs={tjFile,tjSpecies,tjCollapse,tjParse,tjOpen,tjFromDex,jaPromo,parseNum,titleNums,wantNumber,allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
+/* ---------- Profit Log finder ----------
+   The Profit tab (log.js) asks here for cards, slabs and sealed product, so logging a purchase uses the same search as the rest
+   of the site. A typed line is read for details first ("umbreon neo 13 psa 5", "2x roaring skies booster packs $170"). */
+const PF_LANG=[...LANG_ASK,['ko',/\b(korean|korea|kor)\b|한국어/i],['zh',/\b((simplified|traditional)\s+)?(chinese|china)\b|中文/i]];
+const PF_SEALED=/\b(booster|packs?|box(es)?|etbs?|bundles?|tins?|blisters?|upc|spc|sealed|sleeved|cases?|display|checklane|trainer box|toolkit|(theme|battle|starter|league battle) decks?|(premium|special|ex|gx|v|poster|binder|figure|pin) collection|build (and|&) battle)\b/i;
+const PF_SETWORD={en:'english',ja:'japanese',it:'italian',fr:'french',de:'german',es:'spanish',pt:'portuguese'};
+function pfParse(text){const p={kind:'card',grade:'',lang:'',qty:0,paid:'',print:'',cond:''};let t=' '+String(text||'').replace(/\s+/g,' ')+' ',m;
+  const cut=x=>{t=t.replace(x,' ')};
+  if((m=t.match(/(?:\b(?:paid|bought|bought for|for|at)\s*|@\s*)?\$\s?(\d[\d,]*(?:\.\d{1,2})?)/i))||(m=t.match(/\b(?:paid|for)\s+(\d[\d,]*(?:\.\d{1,2})?)(?=\s*$|\s+(?:bucks|dollars|cash))(?:\s+(?:bucks|dollars|cash))?/i))){p.paid=+m[1].replace(/,/g,'');cut(m[0])}
+  if((m=t.match(/\b(psa|bgs|beckett|cgc|sgc|tag)\s*-?\s*(10|[1-9](?:\.5)?)(?![\d\/.])/i))||(m=t.match(/(?<![\d\/])\b(10|[1-9](?:\.5)?)\s+(psa|bgs|cgc|sgc)\b/i))){
+    const g=/\d/.test(m[1])?m[2]:m[1],n=/\d/.test(m[1])?m[1]:m[2];p.grade=(/beckett/i.test(g)?'BGS':g.toUpperCase())+' '+n;p.kind='slab';cut(m[0])}
+  if((m=t.match(/\b(graded|slab(?:bed|s)?|psa|bgs|cgc|sgc)\b/i))){p.kind='slab';if(!p.grade&&/^(psa|bgs|cgc|sgc)$/i.test(m[1]))p.grade=m[1].toUpperCase();t=t.replace(/\b(graded|slab(bed|s)?|psa|bgs|cgc|sgc|gem mint|black label)\b/ig,' ')}
+  for(const [l,re] of PF_LANG)if(re.test(t)){p.lang=l;cut(re);break}
+  if(p.kind!=='slab'&&PF_SEALED.test(t))p.kind='sealed';
+  if((m=t.match(/(?<![\w\/])(\d{1,3})\s?x(?=\s)/i))||(m=t.match(/(?<=\s)x\s?(\d{1,3})(?![\w\/])/i))||(p.kind==='sealed'&&(m=t.match(/^\s*(\d{1,2})\s+(?!packs?\s+blister)(?=.*\b(packs|boxes|etbs|tins|bundles|blisters|cases)\b)/i)))){if(+m[1]>1)p.qty=+m[1];cut(m[0])}
+  if(p.kind!=='sealed'){
+    if((m=t.match(/\b(nm|lp|mp|hp|dmg|near mint|light(?:ly)? played?|moderate(?:ly)? played?|heav(?:y|ily) played?|damaged)\b/i))){const k=m[1].toLowerCase();p.cond=/^(nm|near)/.test(k)?'nm':/^(lp|light)/.test(k)?'lp':/^(mp|hp|mod|heav)/.test(k)?'mp':'dmg';cut(m[0])}
+    if((m=t.match(/\b(1st|first)\s*ed(ition)?\b/i))){p.print='1st Edition';cut(m[0])}
+    if((m=t.match(/\b(reverse|rev)(\s*holo(foil)?)?\b/i))){p.print=(p.print+' Reverse Holofoil').trim();cut(m[0])}
+    else if((m=t.match(/\bholo(foil)?\b/i))){p.print=(p.print+' Holofoil').trim();cut(m[0])}}
+  p.q=t.replace(/[()"“”,;]+/g,' ').replace(/\s+/g,' ').trim();return p}
+// era of a set, as the Breakdowns group them
+function pfEra(id,name,year){id=String(id||'').toLowerCase();name=String(name||'');
+  for(const [e,re] of [['wotc',/^(base|gym|neo|ecard|lc|si|wp|pmcg|vs|web|e\d)/],['ex',/^(ex\d|np|pop[1-5]$|pcg|adv|exu|tk-ex)/],['dp-hgss',/^(dp|pl|pt|hgss|hs|col|ru|pop[6-9]$|l\d|ll|tk-(dp|hs))/],['bw',/^(bw|dv|tk-bw)/],['xy',/^(xy|g1|dc|cp|tk-xy)/],['sm',/^(sm|det|tk-sm)/],['swsh',/^(swsh|cel|s\d|s-p|s[abcdefghijkl]$)/],['sv',/^sv/],['me',/^(me|m\d|m-p|mep)/]])if(re.test(id))return e;
+  const n=name.replace(/^[^:]*promo.*/i,x=>x);
+  for(const [e,re] of [['me',/^me\d*\b|mega evolution/i],['sv',/^sv|scarlet/i],['swsh',/^swsh|sword (&|and) shield|celebrations/i],['sm',/^sm\b|^sm\d|sun (&|and) moon|hidden fates|shining legends|dragon majesty/i],['xy',/^xy|generations|double crisis/i],['bw',/^bw|black (and|&) white|dragon vault|^(emerging powers|noble victories|next destinies|dark explorers|dragons exalted|boundaries crossed|legendary treasures|plasma)/i],['dp-hgss',/^(dp|diamond|platinum|heartgold|hgss|hs |mysterious treasures|secret wonders|great encounters|majestic dawn|legends awakened|stormfront|rising rivals|supreme victors|arceus|unleashed|undaunted|triumphant|call of legends)/i],['ex',/^ex\b/i],['wotc',/^(base|jungle|fossil|team rocket$|gym|neo|legendary collection|expedition|aquapolis|skyridge)/i]])if(re.test(n))return e;
+  return year?year<2003?'wotc':year<2007?'ex':year<2011?'dp-hgss':year<2014?'bw':year<2017?'xy':year<2020?'sm':year<2023?'swsh':year<2025?'sv':'me':''}
+function pfCard(c,p){const lang=p.lang||c.plang||c.lang,en=c.lang!=='ja';const off=c.official;const img=cardPics(c,false).find(u=>/^https:/.test(u))||'';
+  const e={kind:p.kind==='slab'?'slab':'card',label:String(c.enName||c.name).slice(0,80),set:c.setName||'',num:c.localId?c.localId+(off&&(/^\d+$/.test(c.localId))?'/'+off:''):'',lang,img,
+    era:pfEra(en?c.id.slice(0,c.id.lastIndexOf('-')):c.code||(isTj(c.id)?'':c.id),c.setName,c.year),ref:{t:'c',id:c.id,l:c.lang}};
+  if(c.gid)e.ref.g=String(c.gid);if(c.spPick||c.spLabel)e.ref.sp=c.spPick||c.spLabel;
+  const pr=e.ref.sp||p.print;if(pr)e.print=pr;if(p.grade)e.grade=p.grade;if(p.cond)e.from=p.cond;return e}
+const LANG_LABEL={...PLANG,ko:'Korean',zh:'Chinese'};
+const pfSealed=(r,p)=>({kind:'sealed',label:r.name.slice(0,80),set:r.set,lang:r.lang,img:tcgImgUrls(r.pid)[0],era:pfEra('',r.set),ref:{t:'s',id:String(r.pid),l:r.lang}});
+async function pfSearch(text){const p=pfParse(text);if(!p.q)return {p,secs:[],failed:false};let failed=false;
+  const sealed=async l=>{try{const d=await sealedData(l);const multi=/\[set of|\bcase\b|art bundle/i,l0=sealedSearch(d.rows,p.q);return (multi.test(p.q)?l0:[...l0.filter(r=>!multi.test(r.name)),...l0.filter(r=>multi.test(r.name))]).map(r=>pfSealed(r,p))}catch{failed=true;return []}};
+  const cards=async()=>{try{const {out}=await allSearch((p.q+' '+(PF_SETWORD[p.lang]||'')).trim(),'','');return out.filter(c=>!c.custom&&!c.own)}catch{failed=true;return []}};
+  const secs=[],add=(t,l)=>{if(l.length)secs.push({t,items:l.map(e=>({...e,...(p.qty?{qty:p.qty}:{}),...(p.paid!==''?{bought:p.paid}:{})}))})};
+  const addCards=l=>{const by=new Map();for(const c of l){const k=c._sec||'Cards';if(!by.has(k))by.set(k,[]);by.get(k).push(pfCard(c,p))}for(const [k,v] of by)add(k==='English'||k==='Japanese'?k+' cards':k,v)};
+  const addSealed=async()=>{const [en,ja]=await Promise.all([p.lang&&p.lang!=='en'?[]:sealed('en'),p.lang&&p.lang!=='ja'?[]:sealed('ja')]);add('Sealed product',en);add('Japanese sealed product',ja);return en.length+ja.length};
+  if(p.kind==='sealed'){if(!await addSealed()){const o=p.lang==='ja'?'en':p.lang?'':null;if(o!==null)add('No '+(LANG_LABEL[p.lang]||'')+' one listed. English sealed product',(await sealed('en')).map(e=>({...e,lang:p.lang||e.lang})));if(!secs.length)addCards(await cards())}}
+  else if(p.kind==='slab')addCards(await cards());
+  else{const c=await cards();addCards(c);await addSealed()}
+  return {p,secs,failed}}
+let gradeBack=null; // the Raw / PSA choice from before a logged slab was opened; put back when you open another card
+function pfGrade(r){const m=/^PSA (10|[1-9])$/.exec(r.grade||'');const g=m?m[1]:r.kind==='slab'&&!r.grade?null:'raw';
+  if(gradeBack==null)gradeBack=grade;if(g!=null)grade=g;srcTab=psaG()?(srcTab==='tcg'?'ebaySold':srcTab):'tcg'}
+function pfPickPrint(r,pid){let i=pid?prints.findIndex(p=>String(p.pid)===String(pid)&&(!r.print||!/reverse/i.test(r.print)||p.type==='reverse')):-1;const w=String(r.print||'');
+  if(w&&!(r.ref&&r.ref.sp)){const j=prints.findIndex(p=>p.label===w);if(j>=0)i=j;else if(i<0||/reverse|holo|1st/i.test(w)){const first=/1st/i.test(w),ty=/reverse/i.test(w)?'reverse':/holo/i.test(w)?'holo':'';
+    const k=prints.findIndex(p=>!p.special&&(!ty||p.type===ty)&&(p.stamps||[]).some(s=>/1st/i.test(s))===first);if(k>=0)i=k}}
+  if(i>0){pIdx=i;renderCard()}}
+async function pfOpen(r,old){
+  const ref=r.ref;
+  if(ref&&ref.t==='s'){openSealed({pid:+ref.id,name:r.label,set:r.set||'',lang:ref.l});show('sealed');window.scrollTo(0,0);return true}
+  let m=null,pid='';
+  if(ref){const [n,o]=String(r.num||'').split('/');m={id:ref.id,lang:ref.l,name:r.label,localId:n,official:/^\d+$/.test(o||'')?+o:o,setName:r.set,image:undefined,gid:ref.g};
+    if(ref.l!=='ja'&&PLANG[r.lang])m.plang=r.lang;if(ref.sp)PICK_SP={id:ref.id,label:ref.sp};else PICK_SP=null}
+  else if(old){const [n,o='']=String(old.number||'').replace('#','').split('/');pid=old.tcgId||'';
+    const {out}=await allSearch(old.name+' '+(old.set||''),n,/^\d+$/.test(o)?o:'').catch(()=>({out:[]}));
+    m=out.find(c=>c.lang!=='ja'&&normNum(c.localId)===normNum(n)&&(!o||String(c.official)===String(+o||o)||normName(c.setName||'')===normName(old.set||'')))||null;PICK_SP=null}
+  if(!m)return false;
+  snapFor=null;pfGrade(r);await openCard({...m,_log:true});window.scrollTo(0,0);if(card&&card.id===m.id)pfPickPrint({...r,print:r.print||(old&&old.variant)||''},pid);return true}
+// the card on screen, as a Profit Log entry
+function pfCurrent(){const p=prints[pIdx]||{},off=card.set&&card.set.cardCount&&card.set.cardCount.official,g=psaG(),lang=jpTwin?'ja':card.lang==='ja'?'ja':card.custom?'':plang;
+  const e={kind:g?'slab':'card',label:String(card.lang==='ja'&&enName?enName:card.name).slice(0,80),set:(card.set&&card.set.name)||'',num:card.localId?card.localId+(off&&/^\d+$/.test(card.localId)?'/'+off:''):''};
+  if(lang)e.lang=lang;if(g)e.grade='PSA '+g;if(p.label&&!/^(Normal|Standard|As added|Details unavailable)$/i.test(p.label))e.print=p.label.replace(/^★\s*/,'');
+  if(!card.custom){e.ref={t:'c',id:p.tj&&p.pid?'tj-'+p.pid:card.id,l:card.lang};if(card.gid)e.ref.g=String(card.gid);if(p.special&&!p.tj)e.ref.sp=p.special.label;
+    e.era=pfEra(card.lang==='ja'?(card.tj?card.set.id.replace(/^tj.*/,''):card.id):card.id.slice(0,card.id.lastIndexOf('-')),e.set,card.set&&card.set.year);
+    const u=(p.special||p.tj)&&p.pid?tcgImgUrls(p.pid)[0]:cardPics(card,false,p.pid).find(u=>/^https:/.test(u));if(u)e.img=u}
+  return e}
+window.CCSFIND={parse:pfParse,search:pfSearch,open:pfOpen};
+// sealed product page: log it right there
+async function sRenderLog(){const el=$('#sp-log');if(!SEALED.prod){el.hidden=true;return}el.hidden=false;const pr=SEALED.prod,log=await cfzLog();if(SEALED.prod!==pr)return;
+  if(log.locked||log.error){el.innerHTML='<h2>Profit Log</h2><p class="note">'+(log.locked?'Locked on this phone. Open the <b>Profit</b> tab and enter your passcode once to log this here.':'Couldn\'t load the profit log.')+'</p>';return}
+  const hist=[];for(const sh of log.shows)for(const r of sh.sales||[])if(r.ref&&r.ref.t==='s'&&r.ref.id===String(pr.pid))hist.push({sh,r});
+  el.innerHTML=`<h2 style="margin:0">Profit Log</h2>${hist.length?`<table class="t" style="margin-top:6px">${hist.slice(0,6).map(h=>`<tr><td>${h.r.qty?h.r.qty+' × · ':''}${esc(h.sh.name||'Card show')} <span class="sub">${esc(h.sh.date||'')}</span></td><td class="r">paid ${money(+h.r.bought||0)}</td><td class="r">${CCSLOG.saleDone(h.r)?'sold '+money(+h.r.sold):'<span class="pill warn">holding</span>'}</td></tr>`).join('')}</table>`:''}
+   <div class="row" style="margin-top:10px"><label class="field"><span>Paid in total $</span><input id="sl-paid" type="number" inputmode="decimal" step="0.01" min="0"></label><label class="field"><span>How many</span><input id="sl-qty" type="number" inputmode="numeric" min="1" step="1" value="1"></label>
+   <label class="field" style="flex:1 1 100%"><span>Card show</span><select id="sl-show"><option value="__new">New card show today</option>${log.shows.slice(0,25).map(s=>`<option value="${esc(s.id)}" ${s.date===todayStr()?'selected':''}>${esc(s.name||'Card show')} · ${esc(s.date||'')}</option>`).join('')}</select></label></div>
+   <button class="btn primary" id="sl-add" style="margin-top:10px;width:100%">Add to Profit Log</button><div id="sl-msg"></div>`;
+  $('#sl-add').onclick=()=>{const paid=parseFloat($('#sl-paid').value),q=parseInt($('#sl-qty').value)||1,v=$('#sl-show').value;if(!(paid>=0)){$('#sl-paid').focus();return}
+    const sale={...pfSealed(pr,{}),id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),bought:paid,sold:'',status:'holding',boughtOn:todayStr()};if(q>1)sale.qty=q;
+    const sh=CCSLOG.addSale(v==='__new'?null:v,'Card show',sale);sRenderLog().then(()=>msg('#sl-msg',sh?'Added to '+esc(sh.name)+'. Tap Save to GitHub in the Profit tab to keep it for good.':'Unlock the Profit tab first.',sh?'good':'bad'))}}
+if(window.CCSLOG)CCSLOG.onChange(()=>{if(SEALED.prod&&!$('#v-sealed').hidden&&!$('#sp-view').hidden)sRenderLog()});
+if(DEBUG)window.__ccs={pfParse,pfSearch,pfOpen,pfCurrent,get grade(){return grade},tjFile,tjSpecies,tjCollapse,tjParse,tjOpen,tjFromDex,jaPromo,parseNum,titleNums,wantNumber,allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
   get live(){return live},renderMath,renderSources,renderMatches,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
