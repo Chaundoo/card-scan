@@ -545,16 +545,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   <!-- SCAN -->
   <section id="v-scan">
     <div class="panel">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <h2 style="margin:0">Snap a card</h2>
-        <div class="seg" id="lang-seg"><button data-l="en" class="on">English</button><button data-l="ja">Japanese</button></div>
-      </div>
+      <h2 style="margin:0 0 10px">Snap a card</h2>
       <div class="snap">
         <input id="cam" type="file" accept="image/*" capture="environment" hidden>
         <img id="preview" class="preview" alt="" hidden>
         <div class="sub" id="tap-tip" hidden>Wrong read? Tap the number (or the name) on the picture to zoom in on it.</div>
         <button class="btn primary big" id="snap-btn">📷 Take picture of card</button>
-        <div class="sub" id="snap-tip">Matches by picture, then double-checks the number. Line the card up in the box; cut glare where you can.</div><button class="btn sm" id="pm-ready" hidden>Get picture matcher ready (~27 MB, once; use Wi-Fi)</button>
+        <div class="sub" id="snap-tip">Any language. Matches by picture, then double-checks the number. Line the card up in the box; cut glare where you can.</div><button class="btn sm" id="pm-ready" hidden>Get picture matcher ready (~27 MB, once; use Wi-Fi)</button>
         <div style="width:100%;max-width:340px" id="ocr-prog" hidden><div class="sub" id="ocr-status">Reading…</div><div class="prog"><i id="ocr-bar"></i></div></div>
       </div>
       <div id="pm-status"></div>
@@ -562,13 +559,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <div class="row" style="margin-top:10px">
         <label class="field"><span>Name (+ set or details if known)</span><input id="f-name" placeholder="Plasma Storm Charizard" autocomplete="off"></label>
         <label class="field" style="flex:0 1 110px"><span>Number</span><input id="f-num" placeholder="4" autocomplete="off" autocapitalize="characters"></label>
-        <label class="field" style="flex:0 1 110px"><span id="f-total-lbl">Set total</span><input id="f-total" placeholder="102" autocomplete="off" autocapitalize="characters"></label>
+        <label class="field" style="flex:0 1 110px"><span id="f-total-lbl">Total or code</span><input id="f-total" placeholder="102 / SV4a" autocomplete="off" autocapitalize="characters"></label>
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn dark" id="search-btn" style="flex:1">Find matches</button>
         <button class="btn" id="clear-btn">Clear</button>
       </div>
-      <p class="note" id="scan-hint">Don't know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, gold star, full art, promo, worlds 2007, nationals, staff, prerelease, build a bear. Small typos are OK. Number and set total (4/102) come from the bottom of the card.</p>
+      <p class="note" id="scan-hint">Searches every language at once. Type the name in English (Mew ex) or as printed (Glurak, ミュウ). Add details to narrow it: a language (japanese, italian), a set name or code (Plasma Storm, EVS, SV4a), ex/GX/VMAX, gold star, full art, promo, worlds 2007, staff, prerelease. Small typos are OK. The number (4/102, 205/190) is at the bottom of the card.</p>
       </details>
       <div id="scan-msg"></div>
     </div>
@@ -581,6 +578,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
         <div class="row">
           <label class="field" style="flex:1 1 100%"><span>What eBay sellers call it (English works best)</span><input id="own-name" placeholder="Tree of Beginning Mew promo" autocomplete="off"></label>
           <label class="field" style="flex:0 1 140px"><span>Number (optional)</span><input id="own-num" placeholder="10th" autocomplete="off"></label>
+          <label class="field" style="flex:0 1 140px"><span>Language</span><select id="own-lang"><option value="en">English</option><option value="ja">Japanese</option></select></label>
         </div>
         <button class="btn primary" id="own-save" style="margin-top:10px;width:100%">Save card and open it</button>
       </div>
@@ -732,7 +730,7 @@ const CONDS=['NM','LP','MP','HP','DMG'];
 const COND_FACTOR={NM:1,LP:.85,MP:.7,HP:.55,DMG:.4};
 
 /* ---------- settings ---------- */
-const S=Object.assign({vendor:70,target:25,fee:13.25,ship:1.5,lang:'en'},ls.get('settings',{}));
+const S=Object.assign({vendor:70,target:25,fee:13.25,ship:1.5},ls.get('settings',{}));
 const bindSet=(id,key)=>{const el=$(id);el.value=S[key];el.addEventListener('input',()=>{const v=parseFloat(el.value);if(isFinite(v)){S[key]=v;ls.set('settings',S);renderMath()}})};
 bindSet('#s-vendor','vendor');
 
@@ -760,14 +758,6 @@ function show(v){$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===v))
   try{if(v==='sealed'&&SEALED.prod&&!$('#sp-view').hidden){document.documentElement.dataset.ccsKey=sKey();sRenderTabs()}else if(v==='card'&&card)document.documentElement.dataset.ccsKey=key()}catch{}if(v==='recent')renderRecent();if(v==='log')setTimeout(()=>window.dispatchEvent(new Event('resize')),30);if(v==='help')renderHelper();window.scrollTo(0,0)}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)show(b.dataset.v)});
 $('#helper-chip').addEventListener('click',()=>show($('#v-help').hidden?'help':(card?'card':'scan')));
-
-/* ---------- language ---------- */
-function setLang(l){S.lang=l;ls.set('settings',S);$$('#lang-seg button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
-  $('#f-total-lbl').textContent=l==='ja'?'Set code or total':'Set total';
-  $('#f-total').placeholder=l==='ja'?'SV4a':'102';$('#f-num').placeholder=l==='ja'?'205':'4';$('#f-name').placeholder=l==='ja'?'optional':'Plasma Storm Charizard';
-  $('#scan-hint').textContent=l==='ja'?'Japanese cards: the set code (like SV4a, S12a, SM8b) is printed bottom-left and the number (like 205/190) bottom-right. Set code + number is the surest match; you don\'t need to read the Japanese name.':'Don\'t know the number? Type the name with any details: set name or code (Plasma Storm, EVS), ex/GX/VMAX, gold star, full art, promo, worlds 2007, nationals, staff, prerelease, build a bear. Small typos are OK. Number and set total (4/102) come from the bottom of the card.'}
-$('#lang-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setLang(b.dataset.l)});
-setLang(S.lang);
 
 /* ---------- API helpers ---------- */
 async function getJSON(u,tries=3){for(let i=0;;i++){try{const r=await fetch(u);if(r.status===404)throw Object.assign(new Error('HTTP 404'),{final:true});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){if(e.final||i>=tries-1)throw e;await new Promise(z=>setTimeout(z,700*(i+1)))}}}
@@ -859,8 +849,13 @@ function parseNum(t){
   return null;
 }
 function parseJaSet(t){const m=t.match(/\b(SV\d{1,2}[a-zA-Z]?|S\d{1,2}[a-zA-Z]?|SM\d{1,2}[a-zA-Z+]?|M\d{1,2}[a-zA-Z]?|BW\d{1,2}|XY\d{1,2})\b/);return m&&!/^SVP?$/.test(m[1])?m[1]:''}
+// the set code only counts if that set exists and has the printed total (XY10 / SM60 can also be an English promo number)
+function jaSetOf(t,r,sets){const c=parseJaSet(t);if(!c||(r&&r.num&&normNum(r.num)===normNum(c)))return '';
+  const s=sets.find(x=>x.id.toLowerCase()===c.toLowerCase());if(!s)return '';const off=s.cardCount&&s.cardCount.official;
+  return r&&/^\d+$/.test(r.total||'')&&off&&+r.total!==off?'':s.id}
 // src = canvas/bitmap of the card (ideally cropped to the card)
 async function readCardImage(src,isCropped){
+  const jaSets=await getSets('ja').catch(()=>[]);
   const prog=$('#ocr-prog'),bar=$('#ocr-bar'),st=$('#ocr-status');prog.hidden=false;bar.style.width='5%';
   const total=6;let step=0;
   ocrLogger=m=>{if(m.status==='recognizing text')bar.style.width=Math.round(((step+m.progress)/total)*90+10)+'%';else if(/load/.test(m.status))st.textContent='Loading text reader (first time only)…'};
@@ -870,14 +865,16 @@ async function readCardImage(src,isCropped){
   const numPasses=[['bottom of card',0,y0,1,hh,2200],['bottom left',0,y0,.55,hh,1800],['bottom right',.45,y0,.55,hh,1800]];
   let numText='';
   let bestP=null;for(const [lbl,x,y,ww,h,ow] of numPasses){st.textContent='Reading '+lbl+'…';const t=await ocr(w,prep(src,x,y,ww,h,ow),'num');step++;numText+='\n'+t;const p=parseNum(t);if(p&&(!bestP||(p.num.length+p.total.length)>(bestP.num.length+bestP.total.length)))bestP=p;if(bestP&&bestP.total&&bestP.num.length>=String(bestP.total).length)break}if(bestP)Object.assign(r,bestP);
-  if(S.lang==='ja'){const js=parseJaSet(numText);if(js)r.total=js}
+  // a Japanese set code (SV4a, S12a…) that really exists and fits the printed total: it's a Japanese card
+  r.jaSet=jaSetOf(numText,r,jaSets);
   st.textContent='Reading name…';
-  step=3;let nameText=await ocr(w,prep(src,0,0,1,isCropped?.13:.2,1600,false),'line');
-  if(S.lang!=='ja'){r.name=findSpecies(nameText);
+  step=3;let nameText=r.jaSet?'':await ocr(w,prep(src,0,0,1,isCropped?.13:.2,1600,false),'line');
+  if(!r.jaSet){r.name=findSpecies(nameText);
     if(!r.name){step=4;nameText+='\n'+await ocr(w,prep(src,0,0,1,isCropped?.13:.2,1600,true),'sparse');r.name=findSpecies(nameText)}}
-  if(!r.num){st.textContent='Reading whole card…';step=5;const t=await ocr(w,prep(src,0,0,1,1,1400,false),'sparse');numText+='\n'+t;const p=parseNum(t);if(p)Object.assign(r,p);if(!r.name&&S.lang!=='ja')r.name=findSpecies(t);if(S.lang==='ja'&&!r.total)r.total=parseJaSet(t)}
+  if(!r.num){st.textContent='Reading whole card…';step=5;const t=await ocr(w,prep(src,0,0,1,1,1400,false),'sparse');numText+='\n'+t;const p=parseNum(t);if(p)Object.assign(r,p);r.jaSet=r.jaSet||jaSetOf(t,r,jaSets);if(!r.name&&!r.jaSet)r.name=findSpecies(t)}
+  if(r.jaSet&&!r.total)r.total=r.jaSet;
   r.raw=(nameText+'\n'+numText).replace(/\s+/g,' ').trim().slice(0,160);
-  if(S.lang!=='ja')r.plang=guessPrintLang(nameText+'\n'+numText);
+  r.plang=r.jaSet?'ja':guessPrintLang(nameText+'\n'+numText);
   bar.style.width='100%';st.textContent='Done';setTimeout(()=>prog.hidden=true,600);
   return r;
 }
@@ -914,7 +911,7 @@ $('#zrange').addEventListener('input',e=>setZoom(+e.target.value));
   m.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);z0=zoom}},{passive:true});
   m.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();setZoom(z0*dist(e.touches)/d0)}},{passive:false});
   m.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0},{passive:true});})();
-function warmPM(){if(!PM.sess&&!PM.busy)pmIsCached().then(ok=>{if(ok)loadPM(S.lang).then(()=>{$('#ocr-prog').hidden=true}).catch(()=>{$('#ocr-prog').hidden=true})}).catch(()=>{})}
+function warmPM(){if(!PM.sess&&!PM.busy)pmIsCached().then(ok=>{if(ok)loadPMAll().then(()=>{$('#ocr-prog').hidden=true}).catch(()=>{$('#ocr-prog').hidden=true})}).catch(()=>{})}
 async function openCamera(){warmPM();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#cam').click();return}
   onTele=false;try{await startStream(null)}catch(e){$('#cam').click();return}
@@ -989,15 +986,18 @@ $('#cam').addEventListener('change',async e=>{
   handleCard(c,false);
 });
 async function handleCard(canvas,isCropped){
-  lastCard={canvas,isCropped};const lang=S.lang;
+  lastCard={canvas,isCropped};
   const pv=$('#preview');pv.src=canvas.toDataURL('image/jpeg',.85);pv.hidden=false;$('#tap-tip').hidden=false;msg('#scan-msg','');pmStatus('');
   let pic=null;lastRead={};
-  try{await loadPM(lang);$('#ocr-prog').hidden=false;$('#ocr-status').textContent='Matching the picture…';$('#ocr-bar').style.width='60%';
-    pic=await pictureMatch(canvas,isCropped,lang);scanMatches=true;renderMatches(pic.slice(0,16),'Best picture matches');$('#add-own').hidden=false;
+  try{await loadPMAll();$('#ocr-prog').hidden=false;$('#ocr-status').textContent='Matching the picture…';$('#ocr-bar').style.width='60%';
+    pic=await pictureMatch(canvas,isCropped);scanMatches=true;renderMatches(pic.slice(0,16),'Best picture matches');$('#add-own').hidden=false;
     $('#ocr-status').textContent='Double-checking with the card number…';
   }catch(e){pic=null;pmStatus(e.message==='nobuild'?'Picture matching isn\'t ready yet (the card catalog is still being built). Using text reading for now.':'Picture matching unavailable: '+esc(e.message)+'. Using text reading.','bad')}
   try{
     const r=await readCardImage(canvas,isCropped);lastRead=r;
+    $('#own-lang').value=r.jaSet||(pic&&pic[0]&&pic[0].lang==='ja')?'ja':'en';
+    // Japanese card on top: a "name" read off Japanese print is noise unless one of the picture matches has it too
+    if(pic&&pic[0]&&pic[0].lang==='ja'&&r.name){const n=normName(r.name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|BREAK)$/,''));if(!pic.some(c=>c.lang!=='ja'&&normName(c.name).startsWith(n)))r.name=''}
     $('#f-name').value=r.name||'';$('#f-num').value=r.num||'';$('#f-total').value=r.total||'';
     if(pic){const v=verify(pic,r).slice(0,16);renderMatches(v,'Best picture matches');
       const okNum=v.some(c=>c.chips.includes('# ✓')),okName=v.some(c=>c.chips.includes('name ✓'));
@@ -1008,11 +1008,11 @@ async function handleCard(canvas,isCropped){
       // Collection, Evolutions…). The picture can't tell those apart, so list every printing with that name that looks the same.
       if(okName&&!okNum&&r.name){
         try{// every card with exactly this name (not capped), then only the ones whose picture is close to the best match
-          const nm=r.name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|BREAK|LV\.?X)$/,'').trim();const sets=await getSets(lang);const setById=Object.fromEntries(sets.map(x=>[x.id,x]));
-          const all=await getJSON(API+lang+'/cards?name=eq:'+encodeURIComponent(r.name)).catch(()=>[]);
-          const t=(all&&all.length?all:await getJSON(API+lang+'/cards?name=eq:'+encodeURIComponent(nm)).catch(()=>[])||[]).map(c=>{const st=setById[c.id.slice(0,c.id.lastIndexOf('-'))];return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:st&&st.name,official:st&&st.cardCount&&st.cardCount.official,lang}});
+          const nm=r.name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR|BREAK|LV\.?X)$/,'').trim();const sets=await getSets('en');const setById=Object.fromEntries(sets.map(x=>[x.id,x]));
+          const all=await getJSON(API+'en/cards?name=eq:'+encodeURIComponent(r.name)).catch(()=>[]);
+          const t=(all&&all.length?all:await getJSON(API+'en/cards?name=eq:'+encodeURIComponent(nm)).catch(()=>[])||[]).map(c=>{const st=setById[c.id.slice(0,c.id.lastIndexOf('-'))];return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:st&&st.name,official:st&&st.cardCount&&st.cardCount.official,lang:'en'}});
           const top=v.find(c=>c.chips.includes('name ✓'));const ref=top?top.sim:null;
-          const twins=t.map(c=>({...c,sim:picSim(c.lang||lang,c.id)})).filter(c=>c.sim!=null&&(ref==null||c.sim>=ref-.18)).sort((a,b)=>b.sim-a.sim).slice(0,10)
+          const twins=t.map(c=>({...c,sim:picSim(c.lang||'en',c.id)})).filter(c=>c.sim!=null&&(ref==null||c.sim>=ref-.18)).sort((a,b)=>b.sim-a.sim).slice(0,10)
             .map(c=>({...c,score:(c.sim??0)+.05,chips:['name ✓','same art?']}));
           const merged=[...v.filter(c=>c.chips.includes('name ✓')),...twins.filter(c=>!v.some(x=>x.id===c.id))].sort((a,b)=>(b.sim??-9)-(a.sim??-9));
           if(merged.length>1){renderMatches(merged.slice(0,12).concat(v.filter(c=>!merged.some(x=>x.id===c.id))).slice(0,20),'Best picture matches');rescued=true;
@@ -1021,8 +1021,8 @@ async function handleCard(canvas,isCropped){
       }
       // the card's text says something none of the picture matches agree with: search by text, sort those by look
       if(!okNum&&!okName&&(r.name||r.num)){
-        try{const t=await search(lang,r.name||'',r.num||'',r.total&&/^\d+$/.test(r.total)?r.total:(lang==='ja'?r.total||'':''));
-          if(t.length){const tl=t.slice(0,24).map(c=>({...c,sim:picSim(c.lang||lang,c.id),chips:['text match']})).sort((a,b)=>(b.sim??-9)-(a.sim??-9)).slice(0,8);
+        try{const t=(await allSearch(r.name||'',r.num||'',r.total||'')).out.map(({_sec,...c})=>c);
+          if(t.length){const tl=t.slice(0,24).map(c=>({...c,sim:picSim(c.lang||'en',c.id),chips:['text match']})).sort((a,b)=>(b.sim??-9)-(a.sim??-9)).slice(0,8);
             renderMatches(tl.concat(v.filter(x=>!tl.some(y=>y.id===x.id))).slice(0,20),'Best matches');rescued=true;
             const rd=[r.name,r.num&&(r.num+(r.total?' / '+r.total:''))].filter(Boolean).join(' · ');
             $('#f-name').value=r.name||'';$('#f-num').value=r.num||'';$('#f-total').value=r.total||'';
@@ -1038,7 +1038,7 @@ function fillAndSearch(r,partial){
   const name=$('#f-name').value,num=$('#f-num').value,tot=$('#f-total').value;
   if(!name&&!num){msg('#scan-msg','Couldn\'t read the card. Tap the card number on the picture above to zoom in on it, or type it below.','bad');return}
   const got=[name,num&&(num+(tot?' / '+tot:''))].filter(Boolean).join(' · ');
-  const miss=!num?' Couldn\'t read the number: tap it on the picture to zoom in.':!name&&S.lang!=='ja'?' Couldn\'t read the name; searching by number.':'';
+  const miss=!num?' Couldn\'t read the number: tap it on the picture to zoom in.':!name&&!r.jaSet?' Couldn\'t read the name; searching by number.':'';
   msg('#scan-msg','Read: '+got+'.'+miss,'info');
   doSearch();
 }
@@ -1052,7 +1052,7 @@ $('#preview').addEventListener('click',async e=>{
   try{const w=await getWorker();ocrLogger=null;
     if(isName){const t=await ocr(w,prep(lastCard.canvas,x,y,bw,bh,1600,false),'line');const n=findSpecies(t);prog.hidden=true;if(n)fillAndSearch({name:n},true);else msg('#scan-msg','Still couldn\'t read the name. Type it in.','bad')}
     else{let p=null,t='';for(const bin of [true,false]){t=await ocr(w,prep(lastCard.canvas,x,y,bw,bh,1800,bin),'num');p=parseNum(t);if(p)break}
-      if(S.lang==='ja'){const js=parseJaSet(t);if(js){p=p||{};p.total=js}}
+      { const js=jaSetOf(t,p,await getSets('ja').catch(()=>[]));if(js&&p){p.jaSet=js;p.total=p.total||js} }
       prog.hidden=true;if(p&&p.num)fillAndSearch(p,true);else msg('#scan-msg','Couldn\'t read a number there'+(t.trim()?' (saw "'+t.trim().slice(0,30)+'")':'')+'. Tap right on it, or type it in.','bad')}
   }catch(err){prog.hidden=true;msg('#scan-msg',err.message,'bad')}
 });
@@ -1078,6 +1078,8 @@ async function pmInfo(){
 }
 async function pmIsCached(){const c=await pmCache();return !!(c&&await c.match(MODEL_URL))}
 function pmStatus(t,kind){$('#pm-status').innerHTML=t?`<div class="msg ${kind||'info'}">${t}</div>`:''}
+// both lists of card fingerprints: English, plus Japanese (about 1 MB more, once). Without the Japanese one, English still works.
+async function loadPMAll(){await loadPM('en');try{await loadPM('ja')}catch{}}
 async function loadPM(lang){
   if(PM.busy)await PM.busy;
   if(PM.sess&&PM.idx[lang])return;
@@ -1129,23 +1131,27 @@ async function embed(src,crop,art){const mu=art==='sealed'?PM.muS:art?PM.muA:PM.
   const p=new Float32Array(128);for(let i=0;i<768;i++){const a=v[i]-mu[i];if(!a)continue;const o2=i*128;for(let j=0;j<128;j++)p[j]+=a*W[o2+j]}
   let n=0;for(let j=0;j<128;j++)n+=p[j]*p[j];n=Math.sqrt(n)||1;for(let j=0;j<128;j++)p[j]/=n;return p;
 }
-async function pictureMatch(src,isCropped,lang){
-  // Japanese: also search English cards, since most Japanese cards share their artwork with an English printing
-  const langs=lang==='ja'?['ja','en']:['en'];
-  for(const l of langs)if(!PM.idx[l])await loadPM(l);
+async function pictureMatch(src,isCropped){
+  // English and Japanese cards together. Many Japanese cards aren't in the picture list, but most share their artwork with an
+  // English printing: tap that one and pick Japanese under Card language.
+  const langs=['en','ja'].filter(l=>PM.idx[l]);
   const crops=isCropped?[[0,0,1,1],[.03,.02,.94,.96]]:[[0,0,1,1],[.08,.06,.84,.88],[.15,.12,.7,.76]];
   const qs=[];for(const cr of crops)qs.push(await embed(src,cr));lastQs=qs;
   // artwork-window fingerprints: borders, foil and text layout matter less (old Japanese cards place the art lower)
-  const qa=[];if(PM.muA){const wins=artWindows(lang);for(const cr of crops.slice(0,isCropped?1:2))for(const w of wins)qa.push(await embed(src,[cr[0]+cr[2]*w[0],cr[1]+cr[3]*w[1],cr[2]*w[2],cr[3]*w[3]],true))}lastQA=qa;
+  const qa=[];if(PM.muA){const wins=artWindows('en');for(const cr of crops.slice(0,isCropped?1:2))for(const w of wins)qa.push(await embed(src,[cr[0]+cr[2]*w[0],cr[1]+cr[3]*w[1],cr[2]*w[2],cr[3]*w[3]],true))}lastQA=qa;
   let out=[];
+  // no clear winner yet: also try where old Japanese cards have their artwork (skipped otherwise, to stay quick)
+  if(PM.muA&&PM.idx.ja){let top=-9;for(const l of langs){const {vec,meta,avec}=PM.idx[l];for(let i=0;i<meta.length;i++){const v=scoreCard(vec,avec,i,qs,qa);if(v>top)top=v}}
+    if(top<.8){const w=artWindows('ja')[2],cr=crops[0];qa.push(await embed(src,[cr[0]+cr[2]*w[0],cr[1]+cr[3]*w[1],cr[2]*w[2],cr[3]*w[3]],true))}}
   for(const l of langs){const {vec,meta,avec}=PM.idx[l],n=meta.length,best=new Float32Array(n);
     for(let i=0;i<n;i++)best[i]=scoreCard(vec,avec,i,qs,qa);
     for(let i=0;i<n;i++)if(/\/tcgp\//.test(meta[i][3]))best[i]=-9; // TCG Pocket (digital only)
     const order=[...best.keys()].sort((a,b)=>best[b]-best[a]).slice(0,30);
     const sets=await getSets(l).catch(()=>[]);const sb=Object.fromEntries(sets.map(s=>[s.id,s]));
     out=out.concat(order.map(i=>{const [id,name,localId,img]=meta[i];const sid=id.slice(0,id.lastIndexOf('-'));const s=sb[sid];
-      return {id,name,localId,image:/^https?:/.test(img)?img:ASSETS+img,setName:s&&s.name,official:s&&s.cardCount&&s.cardCount.official,lang:l,sim:best[i]+(l===lang?.02:0),twin:l!==lang}}));
+      return {id,name,localId,image:/^https?:/.test(img)?img:ASSETS+img,setName:s&&s.name,official:s&&s.cardCount&&s.cardCount.official,lang:l,sim:best[i]+(l==='en'?.015:0)}}));
   }
+  for(const c of out)if(c.lang==='ja'){c.enName=await jaToEn(c.name);c.setName=jaSetLabel(c.id,c.setName)}
   for(const c of ownAll()){let best=-9;for(const q of qs)for(const v of c.vecs){let d=0;for(let j=0;j<128;j++)d+=q[j]*v[j];if(d>best)best=d}
     out.push({...c,sim:best+.03,own:true})}
   return out.sort((a,b)=>b.sim-a.sim).slice(0,40);
@@ -1157,7 +1163,7 @@ function thumbOf(canvas){const w=240,h=Math.round(canvas.height*w/canvas.width);
 $('#own-save').addEventListener('click',()=>{
   const name=$('#own-name').value.trim();if(!name){$('#own-name').focus();return}
   if(!lastQs||!lastCard){alert('Snap the card first.');return}
-  const c={id:'own-'+Date.now(),name,localId:$('#own-num').value.trim(),lang:S.lang,image:thumbOf(lastCard.canvas),setName:'Added by you',custom:true,vecs:lastQs.map(q=>Array.from(q,x=>Math.round(x*1000)/1000))};
+  const c={id:'own-'+Date.now(),name,localId:$('#own-num').value.trim(),lang:$('#own-lang').value,image:thumbOf(lastCard.canvas),setName:'Added by you',custom:true,vecs:lastQs.map(q=>Array.from(q,x=>Math.round(x*1000)/1000))};
   const all=ownAll();all.unshift(c);ls.set('own',all.slice(0,150));$('#own-name').value='';$('#own-num').value='';openCard(c);
 });
 let lastQA=[];
@@ -1177,6 +1183,7 @@ function verify(list,r){
   return list.map(c=>{const chips=[];let b=0;
     if(r.num&&normNum(c.localId)===normNum(r.num)){b+=.12;chips.push('# ✓')}
     if(r.total&&c.official&&String(c.official)===String(+r.total||r.total)){b+=.04;chips.push('set ✓')}
+    if(r.jaSet&&c.lang==='ja'&&c.id.slice(0,c.id.lastIndexOf('-'))===r.jaSet){b+=.1;chips.push('set code ✓')}
     if(nm&&normName(c.name).startsWith(nm)){b+=.05;chips.push('name ✓')}
     return {...c,score:c.sim+b,chips}}).sort((a,b)=>b.score-a.score);
 }
@@ -1322,9 +1329,6 @@ function parseQuery(raw,sets){
 }
 async function smartSearch(lang,raw,numIn,totalIn){
   const sets=await getSets(lang);const setById=Object.fromEntries(sets.map(s=>[s.id,s]));
-  if(lang!=='en'){ // Japanese names/sets are in Japanese: just pull a typed number out of the Name box
-    const m=raw.match(/\b([a-z]{0,5}\d{1,4}[a-z]?)\s*\/\s*([a-z0-9]{1,5})\b/i);
-    const name=m?raw.replace(m[0],' ').trim():raw;return {out:await search(lang,name,numIn||(m?m[1]:''),totalIn||(m?m[2]:'')),q:null}}
   const q=parseQuery(raw,sets);const num=numIn||q.num,total=totalIn||q.total;
   const found=new Map();const add=(c,s)=>{if(c&&c.id&&!found.has(c.id))found.set(c.id,{...c,set:s||c.set||setById[c.id.slice(0,c.id.lastIndexOf('-'))]})};
   const jobs=[];
@@ -1358,10 +1362,81 @@ async function smartSearch(lang,raw,numIn,totalIn){
     const sp=spFor(c);if(sp)r+=6+sp.pts;
     return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid),spLabel:sp?sp.label+(sp.n>1?' (+'+(sp.n-1)+' more)':''):'',spPick:sp?sp.label:''}});
   if(nm&&out.some(c=>c._ns>0))out=out.filter(c=>c._ns>0);
+  // the Pokémon as a whole word: "Mew" isn't "Mewtwo", "Pidgeot" isn't "Pidgeotto"
+  if(q.species){const w=new RegExp('(^|[^a-z])'+deacc(q.species).toLowerCase().replace(/[’']/g,"'").replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z])');
+    const own=out.filter(c=>w.test(deacc(c.name).toLowerCase().replace(/[’']/g,"'")));if(own.length)out=own}
   out.sort((a,b)=>b._r-a._r);
   if(!nm&&q.exact.length&&!num)out.sort((a,b)=>(parseInt(a.localId)||9999)-(parseInt(b.localId)||9999));
   return {out:out.slice(0,150),q:{...q,num,total}};
 }
+/* ---------- one search for every language ----------
+   English catalog (European prints share its card IDs, so an Italian or German copy is the English card opened in that language)
+   plus the Japanese catalog (own sets, own numbers). Results come in sections, the likelier language first. */
+const LANG_ASK=[['ja',/\b(japanese|japan|jpn|jp)\b|日本語?版?/i],['it',/\b(italian[oa]?|ita)\b/i],['fr',/\b(french|fran[cç]aise?)\b/i],['de',/\b(german|deutsche?)\b/i],['es',/\b(spanish|espa[nñ]ola?)\b/i],['pt',/\b(portugu[eê]se?|portugues|brazilian)\b/i],['en',/\benglish\b/i]];
+const JA_CH=/[\u3040-\u30ff\u4e00-\u9fff]/;
+// what English speakers call the Japanese sets
+const JA_SET_EN={'pokemon 151':'SV2a','151':'SV2a','shiny treasure ex':'SV4a','shiny treasure':'SV4a','vstar universe':'S12a','vmax climax':'S8b','eevee heroes':'S6a','terastal festival':'SV8a','terastal fest':'SV8a','shiny star v':'S4a','ultra shiny':'SM8b','tag all stars':'SM12a','all stars':'SM12a','dream league':'SM11b','miracle twin':'SM11','double blaze':'SM10','tag bolt':'SM9','sky legend':'SM10b','remix bout':'SM11a','alter genesis':'SM12','super burst impact':'SM8','dark order':'SM8a','fairy rise':'SM7b','champion road':'SM6b','dragon storm':'SM6a','blue sky stream':'S7R','towering perfection':'S7D','fusion arts':'S8','25th anniversary collection':'S8a','star birth':'S9','battle region':'S9a','time gazer':'S10D','space juggler':'S10P','dark phantasma':'S10a','lost abyss':'S11','incandescent arcana':'S11a','paradigm trigger':'S12','matchless fighters':'S5a','silver lance':'S6H','jet black spirit':'S6K','amazing volt tackle':'S4','legendary heartbeat':'S3a','infinity zone':'S3','rebellion crash':'S2','explosive walker':'S2a','vmax rising':'S1a','triplet beat':'SV1a','clay burst':'SV2D','snow hazard':'SV2P','ruler of the black flame':'SV3','raging surf':'SV3a','ancient roar':'SV4K','future flash':'SV4M','wild force':'SV5K','cyber judge':'SV5M','crimson haze':'SV5a','mask of change':'SV6','night wanderer':'SV6a','stellar miracle':'SV7','paradise dragona':'SV7a','super electric breaker':'SV8','battle partners':'SV9','heat wave arena':'SV9a','glory of team rocket':'SV10','black bolt':'SV11B','white flare':'SV11W','mega brave':'M1L','mega symphonia':'M1S','inferno x':'M2','mega dream':'M2a'};
+const jaSetLabel=(id,name)=>{const sid=id.slice(0,id.lastIndexOf('-'));return sid+(name&&name!==sid?' '+name:'')};
+let JA_REV=null;
+async function jaNameOf(species){await jaToEn('');if(!JA_NAMES)return '';if(!JA_REV)JA_REV=new Map(Object.entries(JA_NAMES).map(([j,e])=>[normName(e),j]));return JA_REV.get(normName(species))||''}
+// a Japanese set code or set name typed in the search or the Total box
+function jaCodeIn(raw,total,sets){const by=c=>sets.find(s=>s.id.toLowerCase()===String(c).toLowerCase());
+  if(total&&/[a-z]/i.test(total)){const s=by(total);if(s)return {id:s.id,text:'',sure:true}}
+  for(const m of raw.matchAll(/(?<![\w/])((?:sv|sm|xy|bw|cp|pcg|adv|s|m)\d{1,2}[a-z+]?)(?![\w/])/gi)){const s=by(m[1]);if(s)return {id:s.id,text:m[0],sure:!/^(sm|xy|bw|sv)\d+$/i.test(m[1])}} // SM12, XY10: also English promo numbers
+  const t=deacc(raw).toLowerCase();for(const k of Object.keys(JA_SET_EN).sort((a,b)=>b.length-a.length)){const i=t.search(new RegExp('(?<![a-z0-9/])'+k+'(?![a-z0-9/])'));if(i>=0&&by(JA_SET_EN[k]))return {id:JA_SET_EN[k],text:k,sure:!/^(pokemon 151|151|black bolt|white flare)$/.test(k)}}
+  return null}
+const dropText=(raw,x)=>x?raw.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ').replace(/\s+/g,' ').trim():raw;
+async function jaSearch(raw,num,total,code,jaText){
+  const sets=await getSets('ja'),by=Object.fromEntries(sets.map(s=>[s.id,s]));let q={},jn='',want='';
+  if(jaText){const m=raw.match(/(\d{1,3})\s*\/\s*(\d{1,3})/);if(m){num=num||m[1];total=total||m[2];raw=raw.replace(m[0],' ')}jn=raw.replace(/\s+/g,'')}
+  else if(raw){q=parseQuery(raw,await getSets('en'));num=num||q.num;total=total||q.total;want=normName(q.suffix||'');if(q.species)jn=await jaNameOf(q.species)}
+  const found=new Map(),add=c=>{if(c&&c.id&&!/^CS/.test(c.id)&&!found.has(c.id))found.set(c.id,c)},jobs=[];
+  if(jn)jobs.push(getJSON(API+'ja/cards?name='+encodeURIComponent(jn)).then(l=>l.forEach(add)).catch(()=>{}));
+  if(code&&!num&&(!raw||(!jn&&!q.name)))jobs.push(getJSON(API+'ja/sets/'+encodeURIComponent(code.id)).then(d=>(d.cards||[]).forEach(add)).catch(()=>{}));
+  if(num&&(code||total))jobs.push(search('ja','',num,code?code.id:total).then(l=>l.forEach(add)).catch(()=>{}));
+  await Promise.all(jobs);
+  let out=[];
+  for(const c of found.values()){const sid=c.id.slice(0,c.id.lastIndexOf('-')),s=by[sid]||{},off=s.cardCount&&s.cardCount.official;const parts=await jaParts(c.name);const en=parts?parts.en:'';
+    const nameOk=q.species?!!parts&&parts.sp.some(x=>normName(x)===normName(q.species)):jaText?c.name.includes(jn):!q.name;
+    const numOk=!!num&&normNum(c.localId)===normNum(num),setOk=code?sid===code.id:!!(total&&off&&String(off)===String(+total||total));
+    if(!nameOk&&!(numOk&&setOk&&!q.species))continue;
+    const cn=normName(en||c.name);let r=0;if(numOk)r+=3;if(setOk)r+=code?5:1;if(numOk&&setOk)r+=2;
+    if(want)r+=(normName((c.name.match(/(ex|GX|VMAX|VSTAR|V|BREAK)$/i)||[''])[0])===want||cn.endsWith(want)&&!(want==='v'&&/vmax|vstar/.test(cn)))?1.5:-1.5;
+    if(parts&&parts.sp.length===1&&q.species)r+=.5;for(const w of q.mods||[])if(cn.includes(normName(w)))r+=1;
+    if(q.secret&&off&&+c.localId>off)r+=1.5;if(c.image)r+=.1;
+    out.push({id:c.id,name:c.name,enName:en,localId:c.localId,image:c.image,setName:jaSetLabel(c.id,s.name),official:off,lang:'ja',_r:r,_hit:numOk&&setOk})}
+  out.sort((a,b)=>b._r-a._r);if(!raw&&code&&!num)out.sort((a,b)=>(parseInt(a.localId)||9999)-(parseInt(b.localId)||9999));
+  return out.slice(0,code&&!raw?400:120)}
+// a name typed the way a European card prints it (Glurak, Dracaufeu): find it in those catalogs, open the same card in that language
+async function euSearch(q,only,num,total){
+  const en=Object.fromEntries((await getSets('en')).map(s=>[s.id,s]));const nm=normName(deacc(q.core)),want=normName(q.suffix||'');
+  const res=await Promise.all((only?[only]:EU).map(async l=>{const list=await getJSON(API+l+'/cards?name='+encodeURIComponent(q.core)).catch(()=>[]);
+    return {l,hits:(list||[]).filter(c=>normName(deacc(c.name)).includes(nm)&&en[c.id.slice(0,c.id.lastIndexOf('-'))])}}));
+  const top=res.sort((a,b)=>b.hits.length-a.hits.length)[0];if(!top||!top.hits.length)return null;
+  const out=top.hits.map(c=>{const s=en[c.id.slice(0,c.id.lastIndexOf('-'))],off=s.cardCount&&s.cardCount.official,cn=normName(deacc(c.name));let r=cn===nm?1:0;
+    if(num&&normNum(c.localId)===normNum(num))r+=3;if(total&&String(off)===String(+total||total))r+=2;if(want)r+=cn.endsWith(want)?1.5:-1.5;
+    return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:s.name,official:off,lang:'en',plang:top.l,_r:r}}).sort((a,b)=>b._r-a._r);
+  return {l:top.l,out:out.slice(0,150)}}
+async function allSearch(raw,num,total){
+  let ask='';for(const [l,re] of LANG_ASK)if(re.test(raw)){ask=l;raw=raw.replace(re,' ').replace(/\s+/g,' ').trim();break}
+  if(!raw&&!num)return {out:[],q:null,ask};
+  const jaText=JA_CH.test(raw),jaSets=ask&&ask!=='ja'?[]:await getSets('ja').catch(()=>[]);
+  const code=jaCodeIn(raw,total,jaSets),jaRaw=code?dropText(raw,code.text):raw;
+  let enRaw=code&&code.sure?jaRaw:raw;if(jaText){const p=await jaParts(raw.replace(/[\d/]+/g,'').trim());enRaw=p?p.en:''}
+  const enTotal=/^\d*$/.test(total)||!(code&&code.sure)?total:'';
+  const skipEn=code&&code.sure&&(!enRaw||num); // set code + number is one exact Japanese card
+  const [en,ja]=await Promise.all([
+    skipEn?{out:[],q:null}:enRaw?smartSearch('en',enRaw,num,enTotal):num?search('en','',num,enTotal).then(out=>({out,q:null})):{out:[],q:null},
+    // (below: TCG Pocket cards are digital only, so they're left out)
+    ask&&ask!=='ja'?[]:jaSearch(jaRaw,num,total,code,jaText).catch(()=>[])]);
+  const q=en.q;let main=en.out.filter(c=>!/^(P-[A-Z]|[A-Z]\d+[a-z]?)-/.test(c.id)),lang=EU.includes(ask)?ask:'';
+  if(q&&q.core&&!q.species&&q.core.length>=4&&ask!=='en'&&ask!=='ja'&&!main.some(c=>c._ns>=2)){const e=await euSearch(q,lang,num||q.num,total||q.total).catch(()=>null);if(e){main=e.out;lang=e.l}}
+  const enHit=c=>num&&normNum(c.localId)===normNum(num)&&(!total||String(c.official)===String(+total||total));
+  const jaFirst=ask==='ja'||jaText||!!(code&&code.sure)||(ja.some(c=>c._hit)&&!main.some(enHit));
+  if(ask==='ja')main=main.map(c=>({...c,plang:'ja'}));else if(lang)main=main.map(c=>({...c,plang:lang}));
+  const secMain=ask==='ja'?'Not above? English card with the same art, opens as Japanese':lang?PLANG[lang]:'English';
+  const A=main.map(c=>({...c,_sec:secMain})),B=ja.map(c=>({...c,_sec:'Japanese'}));
+  return {out:jaFirst?[...B,...A]:[...A,...B],q:jaFirst&&!A.length?null:q,ask,lang}}
 function smartNote(q,out){
   if(!q)return '';const bits=[];
   if(q.name)bits.push(q.info.fixed?q.name+' (spelling fixed)':q.name);
@@ -1381,9 +1456,9 @@ async function doSearch(){scanMatches=false;
   if(!name&&!num){msg('#scan-msg','Snap a card or type a name or number.','bad');return}
   const btn=$('#search-btn');btn.disabled=true;btn.textContent='Searching…';
   try{
-    const {out,q}=name?await smartSearch(S.lang,name,num,total):{out:await search(S.lang,name,num,total),q:null};
+    const {out,q}=await allSearch(name,num,total);
     renderMatches(out);
-    if(!out.length)msg('#scan-msg','No matches. Check the spelling or number, try fewer words, or switch English/Japanese.','bad');
+    if(!out.length)msg('#scan-msg','No matches. Check the spelling or number, or try fewer words.','bad');
     else if(q&&(q.exact.length||q.partial.length||q.info.fixed||(q.num&&!num)||q.special||q.star||q.suffix&&q.name!==name))msg('#scan-msg',smartNote(q,out),'info');
   }catch(e){msg('#scan-msg','Search failed ('+e.message+'). Check your connection.','bad')}
   finally{btn.disabled=false;btn.textContent='Find matches'}
@@ -1391,15 +1466,21 @@ async function doSearch(){scanMatches=false;
 $('#search-btn').addEventListener('click',doSearch);
 ['#f-name','#f-num','#f-total'].forEach(s=>$(s).addEventListener('keydown',e=>{if(e.key==='Enter')doSearch()}));
 $('#clear-btn').addEventListener('click',()=>{['#f-name','#f-num','#f-total'].forEach(s=>$(s).value='');$('#preview').hidden=true;msg('#scan-msg','');$('#matches-wrap').hidden=true});
-let matches=[],matchesShown=0;
+let matches=[],matchesShown={};
+function tileHtml(c,i){return `<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.enName||c.name)}</b><span class="sub">${c.enName&&c.enName!==c.name?esc(c.name)+' · ':''}${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.spLabel?`<span class="pill slp" style="white-space:normal;max-width:100%;line-height:1.25;text-align:left">★ ${esc(c.spLabel)}</span>`:''}${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.lang==='ja'?'<span class="pill warn">Japanese</span>':''}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`}
 function renderMatches(list,title,keep){
-  if(!keep)matchesShown=0;matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
-  const shown=matchesShown||12;
-  $('#matches').innerHTML=list.slice(0,shown).map((c,i)=>`<button class="tile" data-i="${i}"><div class="art">${picTag(c,false)}</div><b>${esc(c.name)}</b><span class="sub">${esc(c.setName||'')}${c.localId?' · '+esc(c.localId)+(c.official?'/'+c.official:''):''}</span>${c.spLabel?`<span class="pill slp" style="white-space:normal;max-width:100%;line-height:1.25;text-align:left">★ ${esc(c.spLabel)}</span>`:''}${c.sim!=null?`<span class="row" style="gap:4px"><span class="pill ${i===0?'pos':'est'}">${Math.round(Math.max(0,c.sim)*100)}% look</span>${c.own||c.custom?'<span class="pill pos">Your card</span>':c.twin?'<span class="pill warn">Same art · English</span>':(c.lang==='ja'&&S.lang==='ja'?'<span class="pill est">Japanese</span>':'')}${(c.chips||[]).map(x=>`<span class="pill slp">${x}</span>`).join('')}</span>`:''}</button>`).join('');
-  if(list.length>shown)$('#matches').insertAdjacentHTML('beforeend',`<button class="btn ghost" id="matches-more" style="grid-column:1/-1">Show ${Math.min(12,list.length-shown)} more (${list.length-shown} left · pictures load only when shown, to save data)</button>`);
-  if(list.length)$('#matches-wrap').scrollIntoView({behavior:'smooth',block:'start'});
+  if(!keep)matchesShown={};matches=list;$('#matches-wrap').hidden=!list.length;$('#matches-title').textContent=title||(list.length+' match'+(list.length===1?'':'es'));
+  // one section per language; with two of them each starts at 6 so neither is buried
+  const secs=[...new Set(list.map(c=>c._sec||''))];const idx=list.map((c,i)=>[c,i]);
+  $('#matches').innerHTML=secs.map(s=>{const it=idx.filter(([c])=>(c._sec||'')===s),shown=matchesShown[s]||(secs.length>1?6:12),left=it.length-shown;
+    return (s&&(secs.length>1||s!=='English')?`<h3 class="msec" style="grid-column:1/-1;margin:6px 0 0;font-size:15px">${esc(s)} <span class="sub" style="font-weight:400">${it.length}</span>${secs.length>1&&s===secs[0]&&secs[1].length<12?` <button class="lnk" data-jump style="float:right">${esc(secs[1])} ${list.length-it.length} ↓</button>`:''}</h3>`:'')+it.slice(0,shown).map(([c,i])=>tileHtml(c,i)).join('')
+      +(left>0?`<button class="btn ghost" data-more="${esc(s)}" style="grid-column:1/-1">Show ${Math.min(12,left)} more${s&&secs.length>1&&s.length<12?' '+esc(s):''} (${left} left)</button>`:'')}).join('');
+  if(list.length&&!keep)$('#matches-wrap').scrollIntoView({behavior:'smooth',block:'start'});
 }
-$('#matches').addEventListener('click',e=>{if(e.target.id==='matches-more'){matchesShown=(matchesShown||12)+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];PICK_SP=m.spPick?{id:m.id,label:m.spPick}:null;snapFor=scanMatches?m.id:null;openCard(m)}});
+$('#matches').addEventListener('click',e=>{if(e.target.closest('[data-jump]')){const h=$$('#matches .msec')[1];if(h)h.scrollIntoView({behavior:'smooth',block:'start'});return}
+  const mb=e.target.closest('[data-more]');
+  if(mb){const s=mb.dataset.more,multi=new Set(matches.map(c=>c._sec||'')).size>1;matchesShown[s]=(matchesShown[s]||(multi?6:12))+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}
+  const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];PICK_SP=m.spPick?{id:m.id,label:m.spPick}:null;snapFor=scanMatches?m.id:null;openCard(m)}});
 
 /* ---------- card ---------- */
 let lastMV=null,card=null,prints=[],pIdx=0,cond='LP',live={},enName='',lastRead={},jpTwin=false;
@@ -1421,6 +1502,8 @@ function guessPrintLang(text){const t=String(text||'').toLowerCase();let best=''
 const plangKey=()=>card?card.lang+':'+card.id:'';
 function initPlang(m){native={name:'',set:''};
   if(!card||card.custom||card.lang==='ja'){plang=card&&card.lang==='ja'?'ja':'en';return}
+  // opened from a search for that language ("italian charizard", "Glurak"): remember it for this card
+  if(m&&PLANG[m.plang]){const a=ls.get('plang',{});a[plangKey()]=m.plang;ls.set('plang',a)}
   const saved=ls.get('plang',{})[plangKey()];
   plang=saved||(m&&m.twin?'ja':(snapFor===card.id&&lastRead.plang)||'en');jpTwin=plang==='ja';
   if(EU.includes(plang))loadNative()}
@@ -1628,10 +1711,16 @@ async function detectSpecial(c){const snap=lastCard;if(!snap)return;
     pIdx=pick[1];specHint=`<div class="sub" style="margin-top:6px">Your photo shows a stamp, so this version is picked. Not right? Tap Plain set version.</div>`;renderCard()}catch{}}
 // Japanese sets before e-card (1996 base through Neo) print no card number; the catalog's number is only an index
 // Japanese → English Pokémon names (all 1,025), for Japanese cards the catalog gives no Pokédex number
-let JA_NAMES=null;async function jaToEn(n){try{if(!JA_NAMES)JA_NAMES=await getJSON('ja_names.json');}catch{return ''}
-  const keys=Object.keys(JA_NAMES).sort((a,b)=>b.length-a.length);let rest=String(n||'');const out=[];
-  for(let guard=0;guard<4&&rest;guard++){const k=keys.find(k=>rest.startsWith(k));if(!k)break;out.push(JA_NAMES[k]);rest=rest.slice(k.length).replace(/^[&＆]/,'')}
-  if(!out.length)return '';const suf=(rest.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK)$/)||[''])[0];return out.join(' & ')+(suf?' '+suf:'')}
+const JA_PRE={'わるい':'Dark','悪い':'Dark','やさしい':'Light','ひかる':'Shining','輝く':'Shining','かがやく':'Radiant','アローラ':'Alolan','ガラル':'Galarian','ヒスイ':'Hisuian','パルデア':'Paldean','メガ':'Mega','M':'M','ロケット団の':"Team Rocket's",'R団の':"Rocket's",'アクア団の':"Team Aqua's",'マグマ団の':"Team Magma's",'オリジン':'Origin Forme','カスミの':"Misty's",'タケシの':"Brock's",'エリカの':"Erika's",'マチスの':"Lt. Surge's",'ナツメの':"Sabrina's",'キョウの':"Koga's",'カツラの':"Blaine's",'サカキの':"Giovanni's",'シロナの':"Cynthia's",'リーリエの':"Lillie's",'ホップの':"Hop's",'マリィの':"Marnie's",'ナンジャモの':"Iono's",'ペパーの':"Arven's",'ダイゴの':"Steven's",'ヒビキの':"Ethan's",'Nの':"N's"};
+let JA_NAMES=null,JA_KEYS=null,JA_PREK=Object.keys(JA_PRE).sort((a,b)=>b.length-a.length);
+// "わるいリザードン" → {en:'Dark Charizard', sp:['Charizard']}; null when no Pokémon is named (trainers, energy)
+async function jaParts(n){try{if(!JA_NAMES)JA_NAMES=await getJSON('ja_names.json');}catch{return null}
+  const keys=JA_KEYS||(JA_KEYS=Object.keys(JA_NAMES).sort((a,b)=>b.length-a.length));let rest=String(n||'').trim();const out=[],sp=[];let pre=[];
+  for(let guard=0;guard<10&&rest;guard++){const k=keys.find(k=>rest.startsWith(k));
+    if(k){out.push([...pre,JA_NAMES[k]].join(' '));sp.push(JA_NAMES[k]);pre=[];rest=rest.slice(k.length).replace(/^\s*[&＆]\s*/,'');continue}
+    const p=JA_PREK.find(p=>rest.startsWith(p));if(!p)break;pre.push(JA_PRE[p]);rest=rest.slice(p.length).trim()}
+  if(!out.length)return null;const suf=(rest.match(/(ex|EX|GX|VMAX|VSTAR|V-UNION|V|BREAK|LV\.X)$/)||[''])[0];return {en:out.join(' & ')+(suf?' '+suf:''),sp}}
+async function jaToEn(n){const p=await jaParts(n);return p?p.en:''}
 const JA_NONUM=/^(PMCG\d|neo\d|VS1|web1)$/i;
 const JA_OLD={PMCG1:'base',PMCG2:'jungle',PMCG3:'fossil',PMCG4:'rocket',PMCG5:'gym',PMCG6:'gym',neo1:'genesis',neo2:'discovery',neo3:'revelation',neo4:'destiny',VS1:'vs',web1:'web'};
 const jaNoNum=()=>!!(card&&!card.custom&&!jpTwin&&card.lang==='ja'&&card.set&&JA_NONUM.test(card.set.id||''));
@@ -1702,7 +1791,7 @@ function links(){
 function renderCard(){
   const c=card;const off=c.set&&c.set.cardCount&&c.set.cardCount.official;
   $('#c-name').textContent=c.name+(c.lang==='ja'&&enName&&enName!==c.name?' ('+enName+')':'');
-  $('#c-set').textContent=card.custom?['Added by you',card.localId,card.lang==='ja'?'Japanese':'English'].filter(Boolean).join(' · '):(jpTwin?'Japanese version of this art · English twin: ':'')+[c.set&&c.set.name,c.localId+(off&&/^\d+$/.test(c.localId)?'/'+off:''),c.rarity,(jpTwin?'':c.lang==='ja'?'Japanese':PLANG[plang]||'English')].filter(Boolean).join(' · ');
+  $('#c-set').textContent=card.custom?['Added by you',card.localId,card.lang==='ja'?'Japanese':'English'].filter(Boolean).join(' · '):(jpTwin?'Japanese version of this art · English twin: ':'')+[c.set&&(c.lang==='ja'?jaSetLabel(c.id,c.set.name):c.set.name),c.localId+(off&&/^\d+$/.test(c.localId)?'/'+off:''),c.rarity,(jpTwin?'':c.lang==='ja'?'Japanese':PLANG[plang]||'English')].filter(Boolean).join(' · ');
   renderPrintSelect();
   { const f=$('#c-plang-f');f.hidden=!!(card.custom||card.lang==='ja');
     if(!f.hidden){$('#c-plang').innerHTML=Object.entries(PLANG).map(([k,v])=>`<option value="${k}">${v}${k==='ja'?' (same art, own number)':''}</option>`).join('');$('#c-plang').value=plang} }
@@ -2289,7 +2378,7 @@ async function lookScore(im,refs,arefs){let best=-9;const dot=(q,a)=>{let dd=0;f
 async function checkLooks(srcKey){
   if(lookBusy||!card)return;const k=key();const d=live[srcKey];if(!d||!d.items)return;const el=$('#look-'+srcKey);
   // the picture matcher is only loaded here if it's already saved on this phone (no surprise 24 MB download)
-  if(!PM.sess||(!card.custom&&!PM.idx[card.lang])){if(!(await pmIsCached()))return;try{await loadPM(card.custom?(S.lang||'en'):card.lang)}catch{return}if(key()!==k)return}
+  if(!PM.sess||(!card.custom&&!PM.idx[card.lang])){if(!(await pmIsCached()))return;try{await loadPM(card.custom?'en':card.lang)}catch{return}if(key()!==k)return}
   const refs=lookRefs();if(!refs.length)return;const arefs=lookArtRefs();const rk=k+'|'+(snapFor===card.id?'s':'c')+'2|';
   // only the listings that passed the text rules, best first, capped so phones stay quick
   // Speed: listings whose title already shows your card's exact number don't need a photo check; only the unsure ones get one
@@ -2502,7 +2591,7 @@ function renderHelper(){const v=document.documentElement.dataset.ccsHelper;const
     :`<div class="msg good">Helper is installed and up to date (v${esc(v)}). Open &amp; read will pull live comps.</div>`):'<div class="msg bad">Helper not detected in this browser. Set it up below, or use Paste on each source.</div>';
   helperDot()}
 setTimeout(helperDot,1500);
-getSets(S.lang).catch(()=>{});
+getSets('en').catch(()=>{});getSets('ja').catch(()=>{});
 (async()=>{const info=await pmInfo();
   if(!info){pmStatus('Picture matching is still being set up. Text reading works in the meantime.');return}
   // Speed: the 24 MB picture model used to load on every page open, even with no scan. Now it warms up when you start a scan
@@ -2510,14 +2599,14 @@ getSets(S.lang).catch(()=>{});
   if(!(await pmIsCached()))$('#pm-ready').hidden=false;
 })();
 $('#pm-ready').addEventListener('click',async()=>{const b=$('#pm-ready');b.disabled=true;
-  try{await loadPM(S.lang);$('#ocr-prog').hidden=true;b.hidden=true;pmStatus('Picture matcher is ready and saved on this device.','good')}
+  try{await loadPMAll();$('#ocr-prog').hidden=true;b.hidden=true;pmStatus('Picture matcher is ready and saved on this device.','good')}
   catch(e){$('#ocr-prog').hidden=true;b.disabled=false;pmStatus(e.message==='nobuild'?'The card catalog is still being built. Try again in a bit.':'Download failed: '+esc(e.message),'bad')}});
 /* ---------- sealed products (booster boxes, ETBs, packs, tins, collections…) ----------
    index/sealed/en.json and ja.json are a weekly copy of every sealed product TCGplayer sells (scripts/build_specials.py).
    Search by name, pick the product, then read TCGplayer (helper v1.8+: sales and listings in the background, no new tab),
    eBay last sold and eBay listings, same as cards. Sealed has one condition, so there's no condition table or PSA option.
    Comps are kept on this phone for 24 hours under the key sealed:<lang>:<productId>. */
-const SEALED={lang:S.lang==='ja'?'ja':'en',data:{},prod:null,live:{},tab:'tcg',results:[],shown:0,wait:null,timer:0};
+const SEALED={lang:'en',data:{},prod:null,live:{},tab:'tcg',results:[],shown:0,wait:null,timer:0};
 const sKey=()=>SEALED.prod?'sealed:'+SEALED.prod.lang+':'+SEALED.prod.pid:'';
 const sNorm=x=>' '+deacc(x).toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()+' ';
 const sStem=w=>w.length>3&&/s$/.test(w)&&!/ss$/.test(w)?w.slice(0,-1):w;
@@ -2789,7 +2878,7 @@ $('#sp-cam').addEventListener('change',e=>{const f=e.target.files&&e.target.file
 $('#sp-snap').addEventListener('pointerdown',()=>{sealedPicInfo().then(i=>{if(i)pmIsCached().then(ok=>{if(ok)loadSealedPM(SEALED.lang,()=>{}).catch(()=>{})})}).catch(()=>{})},{once:true});
 
 
-if(DEBUG)window.__ccs={sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
+if(DEBUG)window.__ccs={allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
   get live(){return live},renderMath,renderSources,renderMatches,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
