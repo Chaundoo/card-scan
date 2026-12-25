@@ -1,16 +1,19 @@
 """Builds the picture-matching index for Chaundoo Card Scan.
 
-For every card picture in the free TCGdex catalog (English + Japanese) it runs the
+English cards come from the free TCGdex catalog. Japanese cards come from TCGplayer's Pokémon Japan line (index/tcgj, made by
+build_specials.py: every set, deck and promo since 1996, ids "tj-<productId>"), plus any TCGdex card TCGplayer doesn't have.
+For every card picture it runs the
 DINOv2-small image model (same ONNX file the site runs in the browser), reduces the
 fingerprint to 128 numbers and saves:
   index/pca.bin      float32: mean (768) + projection (768 x 128)
   index/{lang}.bin   int8: one 128-number fingerprint per card
-  index/{lang}.json  card list in the same order: [id, name, localId, imagePath]
+  index/{lang}.json  card list in the same order: [id, name, localId, imagePath]; Japanese TCGplayer cards are
+                     ["tj-<productId>", English name, number, "", groupId] (picture = TCGplayer's product photo)
   index/info.json    build info
 Fingerprints already computed are reused from cache/ (actions/cache), so weekly runs
 only process new cards.
 """
-import io, json, os, sys, time
+import glob, hashlib, io, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, requests, onnxruntime as ort
 from PIL import Image
@@ -29,7 +32,7 @@ def get(url, tries=6, **kw):
     for i in range(tries):
         try:
             r = S.get(url, timeout=30, **kw)
-            if r.status_code == 404: return None
+            if r.status_code in (403, 404): return None
             r.raise_for_status(); return r
         except Exception as e:
             if i == tries - 1: print('  fail', url, e); return None
@@ -57,6 +60,15 @@ so = ort.SessionOptions(); so.intra_op_num_threads = os.cpu_count() or 4
 sess = ort.InferenceSession(model_path, so, providers=['CPUExecutionProvider'])
 
 def fetch_img(path):
+    if path.startswith('tcg:'):
+        for size in ('_400w.jpg', '_in_1000x1000.jpg', '_200w.jpg'):
+            r = get(f'https://tcgplayer-cdn.tcgplayer.com/product/{path[4:]}{size}', tries=3)
+            if r is not None and r.content:
+                try:
+                    im = Image.open(io.BytesIO(r.content)).convert('RGB')
+                    if im.size[0] > 60: return im
+                except Exception: pass
+        return None
     if path.startswith('http'):
         r = get(path, tries=5)
         try: return Image.open(io.BytesIO(r.content)) if r is not None else None
@@ -101,6 +113,25 @@ def fill_missing(cards):
         time.sleep(0.3)
     print('filled from pokemontcg.io', filled, 'of', len(miss))
 
+FOIL = re.compile(r'\s*[(\[][^)\]]*(?:mirror|pattern|holo)[^)\]]*[)\]]', re.I)
+def tcg_japan():
+    """Japanese singles from TCGplayer. Foil versions of one card (Mirror Holofoil, Poke Ball Pattern…) share its picture:
+    one entry, the plain version. The site lists the others under Printing."""
+    if not os.path.exists('index/tcgj/groups.json'): return [], set()
+    groups = json.load(open('index/tcgj/groups.json')); by = {}
+    for f in sorted(glob.glob('index/tcgj/g[0-9]*.json')):
+        for pid, name, num, gid in json.load(open(f)):
+            k = (gid, num, FOIL.sub('', name)) if num else pid
+            plain = not FOIL.search(name)
+            if k not in by or (plain and not by[k][1]): by[k] = ((pid, name, num, gid), plain)
+    out, have = [], set()
+    for (pid, name, num, gid), _ in by.values():
+        out.append({'id': f'tj-{pid}', 'name': name, 'localId': num, 'image': f'tcg:{pid}', 'gid': gid})
+        code = groups[str(gid)][1].lower()
+        if code and num: have.add((code, nnum(num.split('/')[0])))
+    print('TCGplayer Japan', len(out), 'cards')
+    return out, have
+
 all_meta, all_raw, all_art = {}, {}, {}
 for lang in LANGS:
     cache_f = f'cache/raw_{lang}.npz'; cache_a = f'cache/raw_{lang}_art.npz'
@@ -124,7 +155,8 @@ for lang in LANGS:
     for kf in (f'scripts/known_images_{lang}.json', f'cache/known_images_{lang}.json'):
         if os.path.exists(kf): known.update(json.load(open(kf)))
     if os.path.exists(f'index/{lang}.json'):
-        for m in json.load(open(f'index/{lang}.json')): known.setdefault(m[0], m[3])
+        for m in json.load(open(f'index/{lang}.json')):
+            if m[3]: known.setdefault(m[0], m[3])
     if lang == 'en': fill_missing(cards)
     for c in cards:
         if not c.get('image') and c['id'] in known:
@@ -132,6 +164,10 @@ for lang in LANGS:
     for c in cards:
         if c.get('image'): known[c['id']] = c['image'].replace(ASSETS, '')
     json.dump(known, open(f'cache/known_images_{lang}.json', 'w'), separators=(',', ':'))
+    if lang == 'ja':
+        tj, have = tcg_japan()
+        if len(tj) > 5000:
+            cards = tj + [c for c in cards if c.get('image') and (c['id'].rsplit('-', 1)[0].lower(), nnum(c['localId'])) not in have]
     cards = [c for c in cards if c.get('image') and '/tcgp/' not in c['image']]  # skip TCG Pocket (digital only)
     print(lang, 'cards with pictures', len(cards))
     todo = [c for c in cards if c['id'] not in cached or c['id'] not in cached_a]
@@ -153,7 +189,7 @@ for lang in LANGS:
             if (b // 32) % 20 == 0:
                 print(f'  {lang} {b + len(batch)}/{len(todo)}  {time.time() - t0:.0f}s', flush=True); save()
     if cached: save()
-    meta = [[c['id'], c['name'], c['localId'], c['image'].replace(ASSETS, '')] for c in cards if c['id'] in cached]
+    meta = [[c['id'], c['name'], c['localId'], '', c['gid']] if 'gid' in c else [c['id'], c['name'], c['localId'], c['image'].replace(ASSETS, '')] for c in cards if c['id'] in cached]
     all_meta[lang] = meta
     all_raw[lang] = np.stack([cached[m[0]].astype(np.float32) for m in meta])
     all_art[lang] = np.stack([cached_a[m[0]].astype(np.float32) if m[0] in cached_a else np.full(768, np.nan, np.float32) for m in meta])
@@ -172,11 +208,22 @@ def write(raw, mu, W, path):
     P /= np.linalg.norm(P, axis=1, keepdims=True) + 1e-8
     P[bad] = 0  # no artwork fingerprint: the site falls back to the whole-card score
     open(path, 'wb').write(np.clip(np.round(P * 127), -127, 127).astype(np.int8).tobytes())
-mu, W = fit(all_raw, 'index/pca.bin'); mua, Wa = fit(all_art, 'index/pca_art.bin')
-info = {'model': MODEL_URL, 'dims': D, 'built': time.strftime('%Y-%m-%dT%H%M'), 'art': list(ART), 'counts': {}}
+# The projection is kept between runs (bump FIT to redo it): refitting it changed every fingerprint file each week, and each
+# phone then downloaded all of them again. Now a phone only fetches the files whose content really changed ("v" below).
+FIT = 2
+old = json.load(open('index/info.json')) if os.path.exists('index/info.json') else {}
+if old.get('fit') == FIT and os.path.exists('index/pca.bin') and os.path.exists('index/pca_art.bin'):
+    def load(p): f = np.fromfile(p, np.float32); return f[:768], f[768:].reshape(768, D)
+    mu, W = load('index/pca.bin'); mua, Wa = load('index/pca_art.bin')
+else:
+    mu, W = fit(all_raw, 'index/pca.bin'); mua, Wa = fit(all_art, 'index/pca_art.bin')
+info = {'fit': FIT, 'model': MODEL_URL, 'dims': D, 'built': time.strftime('%Y-%m-%dT%H%M'), 'art': list(ART), 'counts': {}}
 for lang in all_raw:
     write(all_raw[lang], mu, W, f'index/{lang}.bin'); write(all_art[lang], mua, Wa, f'index/{lang}_art.bin')
     json.dump(all_meta[lang], open(f'index/{lang}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     info['counts'][lang] = len(all_meta[lang])
+info['v'] = {f: hashlib.sha1(open('index/' + f, 'rb').read()).hexdigest()[:10]
+             for f in ['pca.bin', 'pca_art.bin'] + [l + x for l in all_raw for x in ('.bin', '_art.bin', '.json')]}
+if old.get('v') == info['v']: info['built'] = old['built']
 json.dump(info, open('index/info.json', 'w'), indent=1)
 print('done', info)
