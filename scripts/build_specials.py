@@ -23,7 +23,7 @@ Format: {"built": "...", "groups": {groupId: setName}, "items": [[productId, nam
 And index/tcgj/: every Japanese single on TCGplayer (their Pokémon Japan line, 1996 to now, promos and decks included), with
 English names. This is the site's main list of Japanese cards: scripts/build_index.py fingerprints their pictures, and the
 Scan tab searches them. Files: groups.json {groupId: [set name, set code, year, printed total]}, <xx>.json by the first two
-letters of the Pokémon (or of the card name for trainers), g<groupId>.json by set. Rows: [productId, name, number, groupId].
+letters of the Pokémon (or of the card name for trainers), g<groupId>.json by set. Rows: [productId, name, number, groupId] (+ 0 when TCGplayer has no picture).
 A product counts as sealed when TCGplayer gives it no card number (singles always have one), minus code cards and energies.
 """
 import json, re, time, os, unicodedata, requests
@@ -176,8 +176,8 @@ def build_sealed_ja():
             # old cards have no printed number, but singles still carry card fields (HP, card type…)
             if num or any(e.get('name') in CARD_FIELDS and e.get('value') for e in ext):
                 name = re.sub(r'\s+', ' ', p.get('name') or '').strip()
-                if name and p.get('imageCount', 1) and not re.search(r'jumbo|oversize', name, re.I):
-                    singles.append([p['productId'], name, re.sub(r'\s', '', num), g['groupId']])
+                if name and not re.search(r'jumbo|oversize', name, re.I):
+                    singles.append([p['productId'], name, re.sub(r'\s', '', num), g['groupId']] + ([] if p.get('imageCount', 1) else [0]))  # 0 = no picture there
                 continue
             r = sealed_row(p, g['groupId'])
             if r: rows.append(r)

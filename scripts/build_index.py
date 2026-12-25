@@ -120,7 +120,8 @@ def tcg_japan():
     if not os.path.exists('index/tcgj/groups.json'): return [], set()
     groups = json.load(open('index/tcgj/groups.json')); by = {}
     for f in sorted(glob.glob('index/tcgj/g[0-9]*.json')):
-        for pid, name, num, gid in json.load(open(f)):
+        for pid, name, num, gid, *nopic in json.load(open(f)):
+            if nopic: continue
             k = (gid, num, FOIL.sub('', name)) if num else pid
             plain = not FOIL.search(name)
             if k not in by or (plain and not by[k][1]): by[k] = ((pid, name, num, gid), plain)
