@@ -19,6 +19,11 @@ No prices: the site reads live TCGplayer and eBay comps, and leaving them out ke
 And index/sealed/en.json + index/sealed/ja.json: every sealed product TCGplayer sells (booster boxes, ETBs, packs, tins,
 collections, bundles, cases…) for the Sealed tab's search, English from the Pokémon line and Japanese from Pokémon Japan.
 Format: {"built": "...", "groups": {groupId: setName}, "items": [[productId, name, groupId], ...]}.
+
+And index/tcgj/: every Japanese single on TCGplayer (their Pokémon Japan line, 1996 to now, promos and decks included), with
+English names. This is the site's main list of Japanese cards: scripts/build_index.py fingerprints their pictures, and the
+Scan tab searches them. Files: groups.json {groupId: [set name, set code, year, printed total]}, <xx>.json by the first two
+letters of the Pokémon (or of the card name for trainers), g<groupId>.json by set. Rows: [productId, name, number, groupId].
 A product counts as sealed when TCGplayer gives it no card number (singles always have one), minus code cards and energies.
 """
 import json, re, time, os, unicodedata, requests
@@ -105,24 +110,80 @@ def save_sealed(lang, gmap, rows):
     print(f'sealed {lang}:', len(rows), 'products')
 
 
+def flat(name):
+    """letters and digits only, lower case. Must match tjFlat() in index.html."""
+    n = unicodedata.normalize('NFD', name.replace('♀', 'f').replace('♂', 'm').lower())
+    return re.sub(r'[^a-z0-9]', '', ''.join(ch for ch in n if not unicodedata.combining(ch)))
+
+
+def tj_base(name):
+    """"Hoopa EX - 087/081 (Mirror Holofoil)" -> ("Hoopa EX", ["Mirror Holofoil"]). Must match tjParse() in index.html."""
+    n = re.sub(r'\s+-\s+[A-Za-z-]*\d+[A-Za-z]*(/[\w+-]+)?(?=\s|$)', '', name)
+    tags = [t.strip() for t in re.findall(r'[(\[]([^)\]]+)[)\]]', n) if not re.search(r'delta species', t, re.I)]
+    b = re.sub(r'[(\[](?![^)\]]*delta species)[^)\]]*[)\]]', ' ', n, flags=re.I)
+    return re.sub(r'\s+', ' ', b).strip(), tags
+
+
+SPECIES = sorted({flat(v) for v in json.load(open('ja_names.json')).values()}, key=lambda x: (-len(x), x))
+
+
+def species_in(name):
+    """Pokémon named on the card, longest names first (Mewtwo isn't Mew). Must match tjSpecies() in index.html."""
+    k, out = flat(tj_base(name)[0]), []
+    for sp in SPECIES:
+        if sp in k: out.append(sp); k = k.replace(sp, '|')
+    return out
+
+
+def save_tcgj(ginfo, rows):
+    if len(rows) < 5000: print(f'tcgj: only {len(rows)} cards, keeping the old files'); return
+    os.makedirs('index/tcgj', exist_ok=True)
+    for f in os.listdir('index/tcgj'): os.remove(os.path.join('index/tcgj', f))
+    shards, by_set, groups = {}, {}, {}
+    for r in rows:
+        by_set.setdefault(r[3], []).append(r)
+        for k in {(sp or 'zz')[:2] for sp in species_in(r[1])} or {(flat(tj_base(r[1])[0]) or 'zz')[:2]}:
+            shards.setdefault(k, []).append(r)
+    for gid, rs in by_set.items():
+        tot = {}
+        for r in rs:
+            t = r[2].split('/')[1] if '/' in r[2] else ''
+            if t: tot[t] = tot.get(t, 0) + 1
+        g = ginfo[gid]
+        groups[str(gid)] = [g['name'], g.get('abbreviation') or '', int((g.get('publishedOn') or '0')[:4]), max(tot, key=tot.get) if tot else '']
+    def dump(name, x): json.dump(x, open(f'index/tcgj/{name}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    for k, rs in shards.items(): dump(k, rs)
+    for gid, rs in by_set.items(): dump(f'g{gid}', rs)
+    dump('groups', groups)
+    print('tcgj', len(rows), 'cards,', len(by_set), 'sets,', len(shards), 'name files; no number:', sum(not r[2] for r in rows))
+
+
 def build_sealed_ja():
-    """Japanese sealed products (TCGplayer's Pokémon Japan line)."""
+    """Japanese sealed products and singles (TCGplayer's Pokémon Japan line)."""
     cats = get('categories', ROOT)
     cat = next((c['categoryId'] for c in (cats or {}).get('results', []) if re.search(r'pok[eé]mon\s+japan', c.get('name', '') + ' ' + c.get('displayName', ''), re.I)), 85)
     base = f'{ROOT}{cat}/'
     groups = get('groups', base)
     if not groups: print('sealed ja: groups unavailable'); return
-    gmap, rows = {}, []
+    gmap, rows, singles, ginfo = {}, [], [], {}
     for g in groups['results']:
         prods = get(f"{g['groupId']}/products", base)
         if not prods: continue
-        gmap[g['groupId']] = g['name']
+        gmap[g['groupId']] = g['name']; ginfo[g['groupId']] = g
         for p in prods['results']:
-            if any(e.get('name') == 'Number' and e.get('value') for e in p.get('extendedData') or []): continue
+            ext = p.get('extendedData') or []
+            num = next((e['value'] for e in ext if e.get('name') == 'Number' and e.get('value')), '')
+            # old cards have no printed number, but singles still carry card fields (HP, card type…)
+            if num or any(e.get('name') in CARD_FIELDS and e.get('value') for e in ext):
+                name = re.sub(r'\s+', ' ', p.get('name') or '').strip()
+                if name and p.get('imageCount', 1) and not re.search(r'jumbo|oversize', name, re.I):
+                    singles.append([p['productId'], name, re.sub(r'\s', '', num), g['groupId']])
+                continue
             r = sealed_row(p, g['groupId'])
             if r: rows.append(r)
         time.sleep(0.2)
     save_sealed('ja', gmap, rows)
+    save_tcgj(ginfo, singles)
 
 
 def build_tcgp(groups):

@@ -22,5 +22,5 @@ jobs:
         run: |
           git config user.name "card-scan-bot"
           git config user.email "card-scan-bot@users.noreply.github.com"
-          git add -A index/specials.json index/tcgp index/sealed
+          git add -A index/specials.json index/tcgp index/tcgj index/sealed
           git diff --cached --quiet || (git commit -m "Update stamped & special printings and sealed products" && git pull --rebase && git push)
