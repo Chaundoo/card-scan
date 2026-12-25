@@ -1845,6 +1845,9 @@ const JA_NONUM=/^(PMCG\d|neo\d|VS1|web1)$/i;
 const JA_OLD={PMCG1:'base',PMCG2:'jungle',PMCG3:'fossil',PMCG4:'rocket',PMCG5:'gym',PMCG6:'gym',neo1:'genesis',neo2:'discovery',neo3:'revelation',neo4:'destiny',VS1:'vs',web1:'web'};
 const jaNoNum=()=>!!(card&&!card.custom&&!jpTwin&&card.lang==='ja'&&(card.tj?!/\d/.test(card.localId||''):card.set&&JA_NONUM.test(card.set.id||'')));
 const jaOldWord=()=>{if(!card.tj)return JA_OLD[card.set.id]||'';const n=card.set.name||'';const m=n.match(/jungle|fossil|rocket|neo|southern|vending|corocoro/i);return m?m[0].toLowerCase():/stadium|gym/i.test(n)?'gym':''};
+// promo sets whose cards print only a plain number (39, 039), with words sellers use and the years they came out
+const BARE_PROMO={np:{q:'promo,promos,star,nintendo,tin',lo:2002,hi:2007},basep:{q:'promo,promos) (wotc,wizards,star,blackstar,movie,1999,2000',lo:1998,hi:2004}};
+const bareSet=()=>card&&!card.custom&&!jpTwin&&card.lang!=='ja'&&card.set&&BARE_PROMO[String(card.set.id||'').toLowerCase()]||null;
 function ebayQuery(){
   const typedNum=($('#c-num')&&$('#c-num').value.trim())||'';
   if(card.custom)return card.name+(card.lang==='ja'&&!/japan/i.test(card.name)?' japanese':'')+(typedNum||card.localId?' '+(typedNum||card.localId):'');
@@ -1866,7 +1869,13 @@ function ebayQuery(){
     // Wizards promos (plain numbers) still need the word promo
     const coded=/[A-Z]/i.test(card.localId)||PRE;
     const alts=coded?[...new Set([/[A-Z]/i.test(card.localId)?card.localId:'',PRE&&d?PRE+d:'',PRE==='SVP'?d:''].filter(Boolean))]:[...new Set([card.localId,d,d&&String(+d)].filter(x=>x&&x!=='NaN'))];
-    parts.push(alts.length>1||!coded?'('+alts.join(',')+(coded?'':',promo')+')':alts[0]);
+    // Wizards and Nintendo promos have plain numbers. "39 or promo" let every Rayquaza promo in (only 12 of 120 sales were this card);
+    // the number AND a promo word finds the card itself (118 of 120). eBay treats 39 and 039 as different words, so ask for both.
+    // (Wizards ones need a second word too: low numbers like 1 and 3 turn up in all sorts of titles)
+    const bs=bareSet();
+    if(bs&&/^\d+$/.test(card.localId)){const n=String(+card.localId);
+      parts.push('('+[...new Set([n,n.padStart(2,'0'),n.padStart(3,'0')])].join(',')+')','('+bs.q+')')}
+    else parts.push(alts.length>1||!coded?'('+alts.join(',')+(coded?'':',promo')+')':alts[0]);
   }else{const lz=card.localId.match(/^([A-Z]+)0+(\d+)$/i); // H09 is printed H9: search either way
     const ja3=card.lang==='ja'&&/^\d+$/.test(card.localId);
     parts.push(lz?'('+card.localId+','+lz[1]+lz[2]+')':ja3?card.localId.padStart(3,'0')+(off?'/'+String(off).padStart(3,'0'):''):card.localId+(off&&/^\d+$/.test(card.localId)?'/'+off:''))}
@@ -2265,7 +2274,7 @@ let WHY='';const NO=w=>{WHY=w;return -1};
 let MAYBE='';const wideOn=()=>ls.get('ebayWide',true)!==false;
 const MB=w=>{if(wideOn()){if(!MAYBE)MAYBE=w;return 0}return NO(w.split(':')[0])};
 const GRADED=/\b(psa|bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|graded|grade \d+|slab|slabbed|gem mint|gem mt|perfect subs?)\b/i;
-const BAD=/\b(psa|bgs|beckett|cgc|sgc|graded|slab|lot|lots|bundle|proxy|custom|orica|fake|replica|metal|digital|code card|sealed|booster|pack|packs|sleeves?|deck|decks|deck box|binder|playmat|tin|coins?|token|pin|figure|plush|jumbo|oversize|complete set|set of|fan ?art|fan made|fan promo|novelty|sticker|stickers|decal|magnet|key ?chain|case|display|insert|inserts|skin|poster|art print|acrylic|(gold|silver|black|rainbow) foil|choose your card|pick your card|you pick|pick your|choose your|complete your set|singles|master set|dealer|altered|see variations|variations|world championships?|championship decks?|wcd|signed|autograph|autographed|sketch)\b/i;
+const BAD=/\b(psa|bgs|beckett|cgc|sgc|graded|slab|lot|lots|bundle|proxy|custom|orica|fake|replica|metal|digital|code card|sealed|booster|pack|packs|sleeves?|deck|decks|deck box|binder|playmat|tin|coins?|token|pin|figure|plush|jumbo|oversized?|complete set|set of|fan ?art|fan made|fan promo|novelty|sticker|stickers|decal|magnet|key ?chain|case|display|insert|inserts|skin|poster|art print|acrylic|(gold|silver|black|rainbow) foil|choose your card|pick your card|you pick|you choose|pick your|choose your|complete your set|singles|master set|dealer|altered|see variations|variations|world championships?|championship decks?|wcd|signed|autograph|autographed|sketch)\b/i;
 // a special version picked: words that are normal for it (sealed BAB promo, World Championship deck, printed signature) aren't junk
 const specStrip=(title,sp)=>{let x=title.replace(/\b(sealed|promo)\b/gi,' ');if(sp.rule.allow)x=x.replace(sp.rule.allow,' ');return x};
 // set and subset names that contain a version word but are not a version of the card
@@ -2296,7 +2305,7 @@ function setYear(){if(!card||card.custom||!card.set||!card.set.id)return null;if
     setYearMem.set(k,y);const a=ls.get('setyr',{});a[k]=y;ls.set('setyr',a);if(y&&key()===want){renderSources();renderMath()}}).catch(()=>setYearMem.delete(k));
   return null}
 // years a listing for this card could plausibly say. Japanese prints usually come out before the English twin; promo sets run for years.
-function yearWindow(){const y=setYear();if(!y)return null;const promo=/promo/i.test((card.set&&card.set.name)||'')||/p$/i.test(card.set.id||'');
+function yearWindow(){const bs=bareSet();if(bs)return {lo:bs.lo,hi:bs.hi};const y=setYear();if(!y)return null;const promo=/promo/i.test((card.set&&card.set.name)||'')||/p$/i.test(card.set.id||'');
   return {lo:y-(jpTwin?2:0)-1,hi:y+(promo?4:1)}}
 // Japanese set codes in titles (S8a, SV2a, SM12a…) and the years each code family was printed
 const JA_ERA=[[/^SV/i,2023,2026],[/^SM/i,2016,2019],[/^S\d/i,2019,2023],[/^XY/i,2013,2016],[/^BW/i,2010,2013],[/^M\d/i,2025,2030]];
@@ -2304,9 +2313,22 @@ function jaCodeYears(code){for(const[re,a,b]of JA_ERA)if(re.test(code))return[a,
 // reprint sets that reuse old artwork and card numbers: only OK when your card is from that set
 const REPRINTS=[/25th anniversary|30th anniversary|30th celebration|\b30c\b|anniversary collection|\bs8a\b/,/\bcelebrations?\b/,/classic collection/,/mc ?donald'?s|happy meal/,/trick or trade/,/\bpokemon go\b/];
 function titleNums(t){return [...t.matchAll(/(?<![\w.$])#?\s*([A-Za-z]{0,4}\d{1,3})\s*\/\s*([A-Za-z]{0,4}\d{1,3})(?!\d|\.\d)/g)].map(m=>({n:normNum(m[1]),t:normNum(m[2])})).concat([...t.matchAll(new RegExp(JA_PROMO.source,'gi'))].map(m=>({n:normNum(m[1]||m[4]),t:promoTotal(m[2]||m[3]).replace('-','').toUpperCase()})))}
+// a plain promo number in a title: "039", "#39", "Promo 39", "39 Nintendo". Numbers up to 10 also turn up as grades and counts,
+// so those need a #, a leading zero, or the card's name or a promo word right next to them. t = lower case, dashes as spaces.
+function bareHit(t,n,word){n=+n;const end='(?!\\d|\\s*\\/\\s*\\d|\\s?x\\b|st\\b|nd\\b|rd\\b|th\\b|\\.\\d)';
+  if(n>10)return new RegExp('(?<![a-z0-9./$])0*'+n+end).test(n%10?t:t.replace(new RegExp('(?<![0-9#])'+n+'\\s?hp\\b','g'),' ')); // "40 HP" is hit points, "039 HP" is heavily played
+  return new RegExp('(?:#\\s*0*|(?<![a-z0-9./$])0+|(?:\\b(?:no\\.?|number|promos?|star|'+word.replace(/[^a-z]/g,'.')+')\\s*[#:(]?\\s*)0*)'+n+end).test(t)
+    ||new RegExp('(?<![a-z0-9./$])'+n+'\\s+(?:black|promos?|wizards|wotc|nintendo)\\b').test(t)}
+// numbers written like a card number on their own (#14, 014), without a set total
+const loneNums=t=>[...new Set([...t.matchAll(/(?<![\w.\/$])(?:#\s*(\d{1,3})|(0\d{2}))(?!\d|\s*\/)/g)].map(m=>+(m[1]||m[2])))];
+// once the exact promo number is there, these words say where the card came from or how it ships ("Collector's Tin", "in soft sleeve")
+const promoStrip=x=>/\b(sealed|unopened|empty|factory|choose|pick)\b/i.test(x)?x:x.replace(/\b(tin|deck|pack|sleeves?)\b/gi,' ');
 function relevance(r,ctx){
   const t=' '+r.title.toLowerCase().replace(/[-–]/g,' ').replace(/\blv\.?\s?x\b/g,'lv.x').replace(/\blevel\s?x\b/g,'lv.x')+' ';
   if(!(r.price>0))return NO('no price');
+  const promos=[...t.matchAll(/(?:^|[^a-z0-9])(swsh|svp|sm|xy|bw|hgss|dp|mep)\s?-?0*(\d{1,3})(?![0-9])/g)].map(m=>m[1]+(+m[2]));
+  const bareNum=ctx.bare?bareHit(t,ctx.num.n,ctx.words[0]||'~'):false,promoHit=bareNum||!!ctx.promo&&promos.includes(ctx.promo);
+  const strip=x=>{if(ctx.sp)x=specStrip(x,ctx.sp);return promoHit?promoStrip(x):x};
   if(ctx.psa){const tl=r.title.toLowerCase();
     if(OTHER_GRADER.test(tl))return NO('graded by another company');
     if(/\b(ungraded|not graded|psa ready|ready to grade|ready for grading|grade (it|ready)|candidates?|potential|gradable|possible)\b/.test(tl)||(/\braw\b/.test(tl)&&!/\bpsa\s*\d/.test(tl)))return NO('raw card, not a slab');
@@ -2315,11 +2337,11 @@ function relevance(r,ctx){
     if(/\bpsa\s*\d{1,2}(\.5)?\s*\(?\s*(oc|st|pd|of|mk|mc)\b/.test(tl))return NO('qualified grade (OC, ST, MK…)');
     if(!ctx.sp&&SPECIALISH.test(t))return NO('stamped or special version');
     if(ctx.sp&&ctx.sp.rule.need&&!ctx.sp.rule.need.test(t))return NO("doesn't say "+ctx.sp.label);
-    if(BAD.test((ctx.sp?specStrip(r.title,ctx.sp):r.title).replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
-  else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(ctx.sp?specStrip(r.title,ctx.sp):r.title))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
+    if(BAD.test(strip(r.title).replace(/\b(psa|graded|slab|slabbed|gem mint|gem mt|gem)\b/gi,' ')))return NO('not a single slab (lot, sealed, proxy, accessory…)')}
+  else{if(GRADED.test(r.title))return NO('graded slab');if(BAD.test(strip(r.title)))return NO('not a single raw card (lot, sealed, proxy, accessory…)')}
   // special version picked: the title has to say so (and a Staff copy only counts for the Staff version)
   if(ctx.sp){const tl=t.replace(/[^a-z0-9! ]+/g,' ');if(ctx.sp.rule.need&&!ctx.sp.rule.need.test(tl)&&MB("title doesn't say "+ctx.sp.label+': check the photos (card back, signature)')<0)return -1;if(staffKind(ctx.sp)&&/\bstaff\b/.test(tl))return NO('Staff version');if(ctx.sp.staff&&!/\bstaff\b/.test(tl))return NO('not the Staff version')}
-  else if(!ctx.psa&&SPECIALISH.test(t.replace(/[-–]/g,' ')))return NO('stamped or special version');
+  else if(!ctx.psa&&SPECIALISH.test(bareNum?t.replace(/league promo/g,' '):t))return NO('stamped or special version');
   // must name the card
   const named=ws=>ws.filter(w=>t.includes(w)||(ctx.alt&&deacc(t).includes(w))).length>=Math.ceil(ws.length*.75);
   if(ctx.words.length&&!named(ctx.words)&&!(ctx.altWords&&ctx.altWords.length&&named(ctx.altWords)))return NO("title doesn't name your card");
@@ -2334,6 +2356,7 @@ function relevance(r,ctx){
   // variants the card doesn't have (V, VSTAR, LV.X, Origin Forme, ex...)
   // version words only count outside set/subset names ("Radiant Collection", "Lost Origin", "Black Star Promo", your card's own set…)
   let tv=t;
+  if(ctx.bare&&bareNum&&/nintendo/.test(ctx.bare.q))tv=tv.replace(/(^|[^a-z0-9])ex(?![a-z0-9])/g,' '); // "EX Collector's Tin" on a card that isn't an ex
   if(ctx.exEra)tv=tv.replace(/(^|[^a-z0-9])ex (ruby|sapphire|sandstorm|dragon|team|hidden|fire ?red|leaf ?green|deoxys|emerald|unseen|delta|legend|holon|crystal|power|series|era|(?:19|20)\d\d)(?![a-z0-9])/g,' ');
   for(const re of ctx.setPhrases)tv=tv.replace(re,' ');
   for(const v of VARIANT)if(!ctx.nameTokens.has(v)&&new RegExp('(^|[^a-z0-9])'+v.replace('.','\\.')+'(?![a-z0-9])').test(tv))return NO('different version ('+v.toUpperCase()+')');
@@ -2351,7 +2374,8 @@ function relevance(r,ctx){
   // regular copy picked, and the only shiny version of this card is the set-logo reverse: "holo" in the title is probably that one
   if(ctx.print.type==='normal'&&ctx.logoRev&&!ctx.hasHolo&&saysHolo&&MB('title says holo, which for this card is the stamped reverse: check the photos')<0)return -1;
   // promo numbers (SWSH050, BW74, SVP 085…) aren't written like 4/102, so check them here
-  const promos=[...t.matchAll(/(?:^|[^a-z0-9])(swsh|svp|sm|xy|bw|hgss|dp|mep)\s?-?0*(\d{1,3})(?![0-9])/g)].map(m=>m[1]+(+m[2]));
+  if(ctx.bare){if(promos.length)return NO('different promo ('+promos[0].toUpperCase()+')');
+    if(!bareNum&&/\b(xy|bw|sm|swsh|sv|svp|scarlet|sword|sun (and|&) moon|black (and|&) white)\b/.test(t))return NO('promo from a newer set')}
   if(ctx.promo&&promos.length&&!promos.includes(ctx.promo))return NO('different promo number');
   if(ctx.promo&&!promos.length&&/\b(swsh|svp|sm|xy|bw)\s?\d/.test(t))return NO('different promo number');
   // 1996–2001 Japanese cards have no printed number, so a number in the title means another card
@@ -2359,7 +2383,7 @@ function relevance(r,ctx){
   // stamped copies: for a reverse holo, "stamp"/"stamped" means the same card (e.g. "Kyogre Emerald Stamp");
   // for a regular print with no stamp of its own, a stamped copy is a different print (prerelease, staff, set stamp…)
   const stampy=/\b(stamp|stamped|prerelease|pre release|staff)\b/.test(t)&&!/\bno stamp\b/.test(t);
-  if(stampy&&!ctx.sp&&ctx.print.type!=='reverse'&&!((ctx.print.stamps||[]).filter(x=>!/1st/i.test(x)).length))return NO('stamped copy (different print)');
+  if(stampy&&!(bareNum&&/\bwb\b/.test(t))&&!ctx.sp&&ctx.print.type!=='reverse'&&!((ctx.print.stamps||[]).filter(x=>!/1st/i.test(x)).length))return NO('stamped copy (different print)');
   // (a Japanese card found through its English twin: the English printing can't say whether the Japanese one had a 1st Edition mark)
   if(!ctx.first&&!ctx.twin&&/\b1st\b|first edition/.test(t))return NO('1st edition');
   // wrong era: a year in the title far from when your card came out (e.g. "2021 … 25th Anniversary" for a 2008 card)
@@ -2371,15 +2395,21 @@ function relevance(r,ctx){
   if(code){if(ctx.jaCode&&code.toLowerCase()!==ctx.jaCode.toLowerCase())return NO('different Japanese set');
     const era=jaCodeYears(code);if(!ctx.jaCode&&ctx.yr&&era&&(era[1]<ctx.yr.lo||era[0]>ctx.yr.hi))return NO('different Japanese set')}
   let score=1;const nums=titleNums(r.title);
-  if(ctx.num&&ctx.num.t&&new Set(nums.filter(x=>x.t===ctx.num.t).map(x=>x.n)).size>1)return NO('sold together with another card');if(ctx.print.type==='reverse'&&(stampy||/\b(reverse|rev)\b/.test(t)))score+=1;
-  if(ctx.num){const hit=nums.some(x=>x.n===ctx.num.n&&(!ctx.num.t||!x.t||x.t===ctx.num.t));
+  if(ctx.num&&ctx.num.t&&new Set(nums.filter(x=>x.t===ctx.num.t).map(x=>x.n)).size>1)return NO('sold together with another card');
+  if(ctx.bare){const ln=loneNums(t);if(bareNum&&ln.some(x=>x!==+ctx.num.n)&&ln.includes(+ctx.num.n))return NO('sold together with another card');if(bareNum&&/\bset\b/.test(t)&&ctx.otherRe&&ctx.otherRe.test(t))return NO('sold together with another card');
+    const near=t.match(new RegExp((ctx.words[0]||'~').replace(/[^a-z]/g,'.')+'\\s+#?\\s*0*(\\d{1,2})(?![\\w/.])'));
+    if(!bareNum&&!nums.length&&(ln.length||near))return NO('different card number')}
+  if(ctx.print.type==='reverse'&&(stampy||/\b(reverse|rev)\b/.test(t)))score+=1;
+  if(ctx.num){const hit=nums.some(x=>x.n===ctx.num.n&&(!ctx.num.t||!x.t||x.t===ctx.num.t))||(bareNum&&(!nums.length||nums.some(x=>x.n===ctx.num.n)))
+      // sellers make up a total for these ("039/107"): the leading zero is only on the promo, so take it when the title fits its years or says promo
+      ||!!ctx.bare&&nums.length===1&&nums[0].n===ctx.num.n&&+nums[0].t>=50&&new RegExp('(?<!\\d)0+'+ctx.num.n+'\\s*\\/').test(t)&&/\b(promos?|tin|200[2-7])\b|black star/.test(t);
     if(nums.length&&!hit)return NO('different card number'); // different card number
     if(hit)score+=3}
   if(ctx.lang==='ja'&&!saysJp&&score<4)return NO("doesn't say Japanese"); // Japanese card: title must say Japanese unless the number matches exactly
   // other Pokémon named in the title: only allowed when the card number confirms it
   if(score<4&&ctx.otherRe&&ctx.otherRe.test(t))return NO('names another Pokémon');
   const setHits=ctx.setWords.filter(w=>t.includes(w)).length;score+=setHits*.5;
-  if(ctx.num&&!nums.length&&ctx.setWords.length&&!setHits&&MB('no number or set in title: check the photos')<0)return -1; // no number and no set named: can't tell it's your card
+  if(ctx.num&&!nums.length&&!bareNum&&ctx.setWords.length&&!setHits&&MB('no number or set in title: check the photos')<0)return -1; // no number and no set named: can't tell it's your card
   return score;
 }
 const OTHER_GRADER=/\b(bgs|beckett|cgc|sgc|tag \d+|tag gem|tag graded|cag|ags|ace grading|ace \d+|hga|gma|mnt grading|isa)\b/;
@@ -2427,10 +2457,11 @@ function filterEbayRun(items){
   if(altWords)for(const w of altWords)nameTokens.add(w);
   const ctx={twin:jpTwin,words:words.slice(0,4),altWords,alt:!!altWords,nameTokens,lang:(jpTwin||card.lang==='ja')?'ja':card.custom?'any':eu?plang:'en',print:prints[pIdx]||{},first:((prints[pIdx]||{}).stamps||[]).some(s=>/1st/i.test(s)),
     num:wantNumber(),species:SPECIES_LC,setWords:[...new Set([...setName.split(/[^a-z0-9]+/),...natSet])].filter(w=>w.length>=4&&!/^(pokemon|japanese|black|star|promos?|series|collection)$/.test(w)),
-    exEra:/^ex\d/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
+    exEra:/^(ex\d|np$)/i.test((card.set&&card.set.id)||''),jaOld:jaNoNum(),
     promo:(()=>{const pre={svp:'svp',smp:'sm',bwp:'bw',xyp:'xy',hgssp:'hgss',dpp:'dp',swshp:'swsh',mep:'mep'}[((card.set&&card.set.id)||'').toLowerCase()];const d=(card.localId||'').replace(/^[A-Z-]+/i,'');return pre&&/^\d+$/.test(d)?pre+(+d):''})(),
     sp:(prints[pIdx]||{}).special||null,
     yr:(()=>{const y=yearWindow();return y&&(prints[pIdx]||{}).special?{lo:y.lo,hi:y.hi+4}:y})(),setLc:setName,psa:psaG(),hasHolo:prints.some(p=>p.type==='holo'),logoRev:prints.some(p=>p.logo),foils:prints.some(p=>p.special),setPhrases:setPhraseRes(setName,(card&&card.localId)||''),otherRe:otherSpeciesRe(nameTokens),jaCode:(!jpTwin&&card.lang==='ja'&&card.set&&parseJaSet(card.set.id||''))||''};
+  if(bareSet()&&ctx.num&&/^\d+$/.test(ctx.num.n))ctx.bare=bareSet();
   const rel=r=>{WHY='';MAYBE='';const s=relevance(r,ctx);return {r,s,why:WHY,maybe:s>=0?MAYBE:''}};
   let scored=items.map(rel);
   // number typed without the set total (e.g. "008"): work out the total from the listings that are left.
