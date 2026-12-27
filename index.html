@@ -222,6 +222,9 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
 #v-log .bk-choice b{font-size:15px}
 #v-log .bk-choice:disabled{opacity:.55;cursor:default}
 #v-log .ok-note{background:var(--pos-soft);color:var(--pos)}
+#v-log .vpay{display:flex;align-items:center;gap:8px;margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:600}
+#v-log .vpay .sub{flex:1;min-width:0;font-weight:400}
+#v-log .vpay input{width:64px;text-align:right;font-size:16px;font-weight:600;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:7px 8px;color:var(--ink)}
 #v-log .bk-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:28px;padding-top:12px;border-top:1px solid var(--line)}
 #v-log .bk-foot .sub{flex:1 1 auto}
 #v-log .log-empty{line-height:1.7}
@@ -322,6 +325,9 @@ a{color:inherit}
 .mark{width:40px;height:40px;border-radius:50%;background:linear-gradient(180deg,var(--gold) 0 46%,var(--ink) 46% 54%,var(--surface) 54%);border:3px solid var(--ink);position:relative;flex:none}
 .mark:after{content:"";position:absolute;inset:50% auto auto 50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--surface);border:3px solid var(--ink)}
 .brand h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.brand h1 abbr{text-decoration:none}
+.sitefoot{margin:36px 0 calc(16px + env(safe-area-inset-bottom));padding-top:14px;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:12.5px}
+.sitefoot b{display:block;color:var(--ink);font-size:14px}
 .brand p{margin:0;color:var(--muted);font-size:13px}
 .brand p a{font-weight:600}
 .settings{display:flex;flex-wrap:wrap;gap:6px}
@@ -515,11 +521,11 @@ html.desk #v-log .log-tiles b{font-size:26px}
 /* phone layout: narrower page, bigger text and inputs, compact header */
 html.phone body{font-size:16px}
 html.phone #root{max-width:560px}
-html.phone .top{flex-direction:column;align-items:stretch;padding:14px 0 12px}
+html.phone .top{align-items:center;gap:10px;padding:14px 0 12px}
+html.phone .viewctl{flex:1 1 100%}
 html.phone .brand p{display:none}
 html.phone .brand h1{font-size:23px}
 html.phone .mark{width:32px;height:32px}
-html.phone .settings{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 html.phone .set-chip{justify-content:space-between;font-size:13px;padding:7px 9px}
 html.phone .set-chip input{width:64px;font-size:16px}
 html.phone .viewctl{justify-content:space-between}
@@ -547,12 +553,11 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     <div class="brand">
       <div class="mark" aria-hidden="true"></div>
       <div>
-        <h1>Chaundoo Card Scan</h1>
-        <p>Snap a card and pull live comps. Brother site to <a href="https://chaundoo.github.io/card-flipz/">Chaundoo Card Flipz</a></p>
+        <h1><abbr title="Chaundoo Card Scan">CCS</abbr></h1>
+        <p>Snap a card and pull live comps.</p>
       </div>
     </div>
     <div class="settings" id="settings">
-      <label class="set-chip gold">Vendor pays <input id="s-vendor" type="number" inputmode="decimal" step="1"> %</label>
       <button type="button" class="set-chip helper-chip" id="helper-chip" aria-label="Helper">🧩 Helper<span class="hdot" id="helper-dot" hidden aria-label="Update available"></span></button>
     </div>
     <div class="viewctl">
@@ -734,6 +739,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
   </section>
+  <footer class="sitefoot"><b>Chaundoo Card Scan</b>Brother site to <a href="https://chaundoo.github.io/card-flipz/">Chaundoo Card Flipz</a></footer>
   <div id="cam-modal" class="cam-modal" hidden>
     <video id="cam-video" playsinline muted autoplay></video>
     <div class="cam-guide" id="cam-guide"><div class="cam-name"></div><div class="cam-num"></div><div class="afill" id="cam-afill"></div></div>
@@ -744,7 +750,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=2"></script>
+<script src="log.js?v=3"></script>
 <script>
 (()=>{
 'use strict';
@@ -759,8 +765,7 @@ const COND_FACTOR={NM:1,LP:.85,MP:.7,HP:.55,DMG:.4};
 
 /* ---------- settings ---------- */
 const S=Object.assign({vendor:70,target:25,fee:13.25,ship:1.5},ls.get('settings',{}));
-const bindSet=(id,key)=>{const el=$(id);el.value=S[key];el.addEventListener('input',()=>{const v=parseFloat(el.value);if(isFinite(v)){S[key]=v;ls.set('settings',S);renderMath()}})};
-bindSet('#s-vendor','vendor');
+window.CCSVENDOR=v=>{S.vendor=v;ls.set('settings',S);renderMath()}; // edited in the Profit tab (Price accuracy); only sets a logged card's expected sale price
 
 /* ---------- layout + theme ---------- */
 const THEME_BG={light:'#1b2540',normal:'#0e1322',dark:'#09090b'};

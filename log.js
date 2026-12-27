@@ -529,6 +529,7 @@ function logBreakdowns(){
   h += groupTable("By vendor", groupUnits(units, vendorLabel), 'Add the vendor under <b>More details</b> on each card to see who pays best.');
   return h;
 }
+function vendorPctHtml(){ return '<label class="vpay"><span>Vendor pays</span><span class="sub">Sets the expected price when you log a card from its page</span><input id="s-vendor" type="number" inputmode="decimal" min="1" max="100" step="1" value="'+vendorPct()+'"><span>%</span></label>'; }
 function logAccuracy(){
   var units = allUnits().filter(function(u){ return u.expected!=null && u.got > 0; }), h = '';
   if(!units.length) return '<div class="empty">No flips to compare yet.<br><span class="sub">A flip needs an expected sale price: set the condition you sold it as under <b>More details</b>, or add it from a card page in Card Scan.</span></div>';
@@ -557,7 +558,7 @@ function renderLog(){
     h += '<div class="empty log-empty"><b>No card shows logged yet.</b><br>Tap <b>Log a card show</b>, add the cards you bought and what they sold for, and your profit, money per hour and chart show up here.<br><span class="sub">Tip: on a card page, <b>Add to Profit Log</b> logs the card you just scanned.</span></div>';
   } else {
     h += '<div class="seg log-tabs" role="tablist" aria-label="Profit log views">'+[["overview","Overview"],["breakdowns","Breakdowns"],["accuracy","Price accuracy"]].map(function(x){ return '<button role="tab" data-ltab="'+x[0]+'" aria-pressed="'+(tab===x[0])+'" aria-selected="'+(tab===x[0])+'">'+x[1]+'</button>'; }).join("")+'</div>';
-    h += tab==="breakdowns" ? logBreakdowns() : tab==="accuracy" ? logAccuracy() : logOverview(t);
+    h += tab==="breakdowns" ? logBreakdowns() : tab==="accuracy" ? vendorPctHtml()+logAccuracy() : logOverview(t);
   }
   h += '<div class="log-lockrow"><button class="btn ghost" id="loglock">🔒 Lock on this device</button></div>';
   h += '<div class="bk-foot"><span class="sub">Backup: '+(LOG.lastBackup ? 'last saved '+fmtDate(LOG.lastBackup) : 'never saved')+'</span><button class="btn ghost" id="bk-save">Save backup</button><button class="btn ghost" id="bk-restore">Restore</button></div>';
@@ -569,6 +570,8 @@ function renderLog(){
   bindBackup();
   document.getElementById("loglock").addEventListener("click", function(){
     if(pendingCount() && !confirm("You have changes not on GitHub yet. They stay on this phone and come back when you unlock. Lock now?")) return; lockLog(); });
+  var vp = document.getElementById("s-vendor"); if(vp) vp.addEventListener("change", function(){ var v = Number(vp.value);
+    if(v > 0 && v <= 100){ if(window.CCSVENDOR) window.CCSVENDOR(v); else save("ccs.settings", Object.assign(load("ccs.settings", {}) || {}, {vendor:v})); } render(true); });
   root.querySelectorAll("[data-ltab]").forEach(function(b){ b.addEventListener("click", function(){ state.logTab = b.getAttribute("data-ltab"); save("ccs.logtab", state.logTab); render(); }); });
   root.querySelectorAll("[data-show]").forEach(function(b){ b.addEventListener("click", function(){ goLog(b.getAttribute("data-show")); var id = b.getAttribute("data-rid"); if(id) toRow(id); }); });
   [["cm-show","show"],["cm-run","run"],["cm-rate","rate"]].forEach(function(x){ var el = document.getElementById(x[0]); if(el) el.addEventListener("click", function(){ chartMode = x[1]; render(true); }); });
