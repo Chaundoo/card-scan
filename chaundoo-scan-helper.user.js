@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.9.1
+// @version      1.10.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
-// @description  Reads the TCGplayer / eBay page you open from Chaundoo Card Scan and sends the sales and listings back to it. Nothing leaves your browser.
+// @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
 // @match        https://chaundoo.github.io/card-scan/*
 // @match        https://www.tcgplayer.com/product/*
 // @match        https://www.tcgplayer.com/search/*
@@ -24,7 +24,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.9.1';
+  const VER = '1.10.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -157,10 +157,59 @@
     return { ...info, market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, fast: true, ms: Date.now() - t0 };
   }
 
+  /* ---------- eBay results page -> rows. Used on the page itself and on a page fetched in the background ---------- */
+  // A fetched page isn't drawn, so it has no line breaks: join its pieces with spaces instead, or words run together.
+  function flat(el) {
+    if (!el) return ''; const out = []; const w = (el.ownerDocument || document).createTreeWalker(el, 4);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentNode && n.parentNode.nodeName; if (p !== 'STYLE' && p !== 'SCRIPT' && n.nodeValue.trim()) out.push(n.nodeValue.trim()); }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+  function ebayImg(img, live) {
+    if (!img) return ''; if (live && (img.currentSrc || img.src)) return img.currentSrc || img.src;
+    const c = [img.getAttribute('data-defer-load'), img.getAttribute('data-src'), img.getAttribute('src'), (img.getAttribute('srcset') || '').split(/\s/)[0]].filter(Boolean);
+    const u = c.find(x => /ebayimg\.com/.test(x)) || ''; return u.startsWith('//') ? 'https:' + u : u;
+  }
+  function ebayItems(doc, live) {
+    const T = live ? txt : flat, items = [];
+    for (const li of doc.querySelectorAll('li.s-card, li.s-item, ul.srp-results > li')) {
+      const t = live ? (li.innerText || '') : flat(li);
+      // eBay pads thin results with "Results matching fewer words": those aren't your card, so stop there
+      if (/results matching fewer words|fewer words/i.test(t) && !li.querySelector('a[href*="/itm/"]')) break;
+      let title = T(li.querySelector('.s-card__title, .s-item__title, [role="heading"]'));
+      title = title.replace(/^New Listing\s*/i, '').replace(/Opens in a new window or tab/i, '').trim();
+      if (!title || /^Shop on eBay/i.test(title)) continue;
+      const pEl = li.querySelector('.s-card__price, .s-item__price');
+      const price = num(T(pEl) || (t.match(/\$\s?[\d,]+\.\d{2}/) || [''])[0]);
+      if (!price) continue;
+      const cap = li.querySelector('.s-card__caption, .s-item__caption, .s-item__title--tagblock, .s-item__ended-date, .s-card__header');
+      const date = soldDateOf(cap && T(cap)) || soldDateOf(t);
+      const sm = t.match(/\+\s*\$\s?([\d,]+\.\d{2})\s*(shipping|delivery|postage)/i);
+      const a = li.querySelector('a[href*="/itm/"]');
+      items.push({ title, price, ship: /free (shipping|delivery)/i.test(t) ? 0 : (sm ? num(sm[1]) : 0), date, img: ebayImg(li.querySelector('img'), live), url: a ? a.href.split('?')[0] : '', bo: /best offer accepted/i.test(t), auction: /\d+\s+bids?\b/i.test(t) });
+      if (items.length >= 60) break;
+    }
+    return items;
+  }
+  // the same search with numbers and extra codes dropped, once
+  function widerUrl(href) {
+    const u = new URL(href); if (u.searchParams.get('ccsRetry')) return '';
+    const q = u.searchParams.get('_nkw') || '';
+    const looser = q.split(/\s+/).filter(t => t.startsWith('-') || !/[\d()\/]/.test(t)).join(' ');
+    if (!looser || looser === q) return '';
+    u.searchParams.set('_nkw', looser); u.searchParams.set('ccsRetry', '1'); return u.toString();
+  }
+
   /* ---------- on the Card Scan site ---------- */
   if (location.host === 'chaundoo.github.io') {
     document.documentElement.dataset.ccsHelper = VER;
     const delivered = {};
+    // two background reads can finish together: save them one after the other so neither wipes the other
+    let saving = Promise.resolve();
+    const keep = (key, src, payload) => (saving = saving.catch(() => {}).then(async () => {
+      const all = await get('results', {});
+      for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
+      all[key + '|' + src] = payload; await set('results', all); await set('rev', Date.now()); delivered[key + src] = payload.at;
+    }));
     async function deliver(key) {
       if (!key) return;
       const all = await get('results', {});
@@ -181,11 +230,8 @@
         try {
           const out = await fastTcg(gmHttp, d.productId, d.ptype || '', !!d.sealed);
           if (!out.sales.length && !out.listings.length) throw new Error('empty');
-          const all = await get('results', {});
-          for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
           const payload = { ...out, at: Date.now(), via: 'helper', url: /\/product\/\d+/.test(d.url || '') ? d.url : ('https://www.tcgplayer.com/product/' + d.productId) };
-          all[d.key + '|tcg'] = payload; await set('results', all); await set('rev', Date.now());
-          delivered[d.key + 'tcg'] = payload.at;
+          await keep(d.key, 'tcg', payload);
           window.postMessage({ ccs: 'result', key: d.key, source: 'tcg', payload }, location.origin);
         } catch (err) {
           window.postMessage({ ccs: 'fastFail', key: d.key, error: String(err && err.message || err) }, location.origin);
@@ -224,6 +270,39 @@
         if (!out.length) { const og = d.querySelector('meta[property="og:image"]'); if (og) add(og.content); }
         return out;
       }
+      /* background eBay read (v1.10): fetches the one results page Card Scan would have opened, once per tap. If eBay asks for a
+         human check or turns it away, it stops right there and Card Scan offers the page in its own tab for you to finish. */
+      document.documentElement.dataset.ccsEbay = '1';
+      let ebayLine = Promise.resolve(), ebayLast = 0;
+      async function ebayPage(url) {
+        const wait = ebayLast + 1500 - Date.now(); if (wait > 0) await sleep(wait); ebayLast = Date.now();
+        const r = await page(url); const html = r.responseText || '';
+        if (r.status === 403 || r.status === 429 || /splashui|captcha|challenge|signin\.ebay/i.test(r.finalUrl || '')) throw new Error('check');
+        const doc = new DOMParser().parseFromString(html, 'text/html'); const items = ebayItems(doc, false);
+        if (items.length) return items;
+        // no rows: a real results page that found nothing, or something else (human check, error page)?
+        const results = doc.querySelector('.srp-controls__count-heading, .srp-save-null-search, .srp-river-results, ul.srp-results');
+        if (results && r.status < 400) return [];
+        throw new Error(r.status >= 500 || /error page/i.test(doc.title || '') ? 'error' : 'check');
+      }
+      window.addEventListener('message', e => {
+        if (e.origin !== location.origin) return; const d = e.data || {};
+        if (d.ccs !== 'fastEbay' || !/^https:\/\/www\.ebay\.com\/sch\//.test(d.url || '') || !/^ebay(Sold|List)$/.test(d.source || '')) return;
+        const url = d.url.split('#')[0];
+        ebayLine = ebayLine.catch(() => {}).then(async () => {
+          try {
+            let items = await ebayPage(url), broad = false;
+            if (!items.length) { const w = widerUrl(url); if (w) { broad = true; items = await ebayPage(w); } }
+            if (!items.length) throw new Error('empty');
+            const payload = { items, broad, bg: true, at: Date.now(), via: 'helper', url };
+            await keep(d.key, d.source, payload);
+            window.postMessage({ ccs: 'result', key: d.key, source: d.source, payload }, location.origin);
+          } catch (err) {
+            const why = String(err && err.message || err); if (why === 'check') pauseUntil = Date.now() + 3 * 60e3; // photos wait too
+            window.postMessage({ ccs: 'ebayFail', key: d.key, source: d.source, error: why }, location.origin);
+          }
+        });
+      });
       async function pump() {
         if (busy) return; busy = true;
         try {
@@ -451,36 +530,11 @@
     status('Reading eBay…');
     if (/captcha|splashui/i.test(location.href)) { status('eBay wants a human check. Do it, then tap Read this page.'); return; }
     await waitFor('li.s-card, li.s-item, ul.srp-results > li', 10000);
-    const items = [];
-    for (const li of document.querySelectorAll('li.s-card, li.s-item, ul.srp-results > li')) {
-      const t = li.innerText || '';
-      // eBay pads thin results with "Results matching fewer words": those aren't your card, so stop there
-      if (/results matching fewer words|fewer words/i.test(t) && !li.querySelector('a[href*="/itm/"]')) break;
-      let title = txt(li.querySelector('.s-card__title, .s-item__title, [role="heading"]'));
-      title = title.replace(/^New Listing\s*/i, '').replace(/Opens in a new window or tab/i, '').trim();
-      if (!title || /^Shop on eBay/i.test(title)) continue;
-      const pEl = li.querySelector('.s-card__price, .s-item__price');
-      const price = num(txt(pEl) || (t.match(/\$[\d,]+\.\d{2}/) || [''])[0]);
-      if (!price) continue;
-      const cap = li.querySelector('.s-card__caption, .s-item__caption, .s-item__title--tagblock, .s-item__ended-date, .s-card__header');
-      const date = soldDateOf(cap && txt(cap)) || soldDateOf(t);
-      const sm = t.match(/\+\s*\$([\d,]+\.\d{2})\s*(shipping|delivery|postage)/i);
-      const img = li.querySelector('img');
-      const a = li.querySelector('a[href*="/itm/"]');
-      items.push({ title, price, ship: /free (shipping|delivery)/i.test(t) ? 0 : (sm ? num(sm[1]) : 0), date, img: img ? (img.currentSrc || img.src || img.getAttribute('data-src') || '') : '', url: a ? a.href.split('?')[0] : '', bo: /best offer accepted/i.test(t), auction: /\d+\s+bids?\b/i.test(t) });
-      if (items.length >= 60) break;
-    }
+    const items = ebayItems(document, true);
     if (!items.length) {
       // nothing matched every word: retry once with the numbers/extra codes dropped (name words and exclusions kept)
-      const u = new URL(location.href);
-      if (!u.searchParams.get('ccsRetry')) {
-        const q = u.searchParams.get('_nkw') || '';
-        const looser = q.split(/\s+/).filter(t => t.startsWith('-') || !/[\d()\/]/.test(t)).join(' ');
-        if (looser && looser !== q) {
-          u.searchParams.set('_nkw', looser); u.searchParams.set('ccsRetry', '1');
-          status('No exact matches. Trying a broader search…'); location.replace(u.toString()); return;
-        }
-      }
+      const wider = widerUrl(location.href);
+      if (wider) { status('No exact matches. Trying a broader search…'); location.replace(wider); return; }
       status('No results found on this page.'); return;
     }
     await save({ items });

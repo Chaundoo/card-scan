@@ -718,20 +718,20 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     <div class="panel">
       <h2>Live comps helper</h2>
       <div id="helper-status"></div>
-      <p>This site can't read TCGplayer or eBay pages by itself; browsers block that. The free helper script fills that gap. When you tap <b>Open &amp; read</b>, the page opens in a new tab, the helper reads the sales and listings you see there, and sends them back here. Nothing goes to a server and nothing is saved on this site.</p>
+      <p>This site can't read TCGplayer or eBay pages by itself; browsers block that. The free helper script fills that gap. When you tap <b>Read</b>, the helper gets the sales and listings in the background and shows them here. If a site turns that away, the page opens in its own tab and the helper reads it there. Nothing goes to a server and nothing is saved on this site.</p>
       <h3 style="font-size:16px;margin-top:12px">iPhone (Safari)</h3>
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.9.1">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
-      <p class="note">If eBay shows a "verify you're human" check, do it yourself; the helper never touches those.</p>
+      <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
   </section>
   <div id="cam-modal" class="cam-modal" hidden>
@@ -2012,8 +2012,8 @@ function renderSource(s){
   if(!d)body=`<p class="note">${esc(hintFor(s))}</p>`;
   else if(s==='tcg')body=tcgTable(d);
   else body=ebayTable(d,s);
-  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-read="${s}">${d?'↻ Read again':esc(SRC[s].btn)}</button><button class="btn" data-paste="${s}">Paste</button>${s==='tcg'&&fastOn()?`<button class="btn" data-tab title="Open TCGplayer to pick the right card or version yourself">Pick on TCGplayer</button>`:''}
-   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · comps are kept on this phone for 24 hours':(s==='tcg'&&fastOn()?(fastPaused()?'TCGplayer turned away a background read, so for now this opens the page in a new tab.':'Reads all five conditions in the background, no new tab.'):'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}</span></div>
+  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-read="${s}" ${ebBusy(key(),s)?'disabled':''}>${ebBusy(key(),s)?'Reading eBay…':d?'↻ Read again':esc(SRC[s].btn)}</button>${s!=='tcg'&&ebOn()?`<button class="btn" data-ebopen="${s}" title="Open this eBay search in its own tab">Open eBay</button>`:''}<button class="btn" data-paste="${s}">Paste</button>${s==='tcg'&&fastOn()?`<button class="btn" data-tab title="Open TCGplayer to pick the right card or version yourself">Pick on TCGplayer</button>`:''}
+   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · comps are kept on this phone for 24 hours':(s==='tcg'&&fastOn()?(fastPaused()?'TCGplayer turned away a background read, so for now this opens the page in a new tab.':'Reads all five conditions in the background, no new tab.'):s!=='tcg'&&ebOn()?ebHint():'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}${d&&s!=='tcg'&&ebOn()&&ebPaused()?' · '+ebHint():''}</span></div>${d&&d.broad?'<p class="msg info" style="margin:8px 0">Nothing matched the exact search, so this is a broader one without the card number. Check the photos.</p>':''}
    <div class="paste" hidden><textarea rows="4" placeholder="On the ${s==='tcg'?'TCGplayer sales history':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-parse="${s}">Use pasted text</button></div></div>
    ${body}`;
   if(s!=='tcg'&&d&&d.items){const n=document.createElement('p');n.className='note';n.id='look-'+s;el.appendChild(n);setTimeout(()=>checkLooks(s),50)}
@@ -2032,8 +2032,35 @@ const fastOn=()=>!!document.documentElement.dataset.ccsFast;
 // if TCGplayer blocks the background read (403 / 429), Read uses the tab method for the next hour by itself
 const fastPaused=()=>ls.get('fastOff',0)>Date.now();
 let fastWait=null;
+/* v1.10 helper: eBay is read in the background too. eBay sometimes wants a human check, which only you can do, so every eBay tab keeps an
+   "Open eBay" button, and a refused read offers it. After a refusal, Read opens the tab by itself for a while: 15 minutes the first time,
+   6 hours if it keeps happening. Finishing a read in the tab once clears a first refusal. */
+const ebOn=()=>!!document.documentElement.dataset.ccsEbay;
+const ebOff=()=>ls.get('ebOff',{n:0,until:0}),ebPaused=()=>ebOff().until>Date.now();
+const EBWAIT=new Map(),ebBusy=(k,s)=>EBWAIT.has(k+'|'+s);
+const EBNAME={ebaySold:'eBay sold',ebayList:'eBay listings'};
+function ebStart(k,s,url,redraw){const id=k+'|'+s,at=Date.now();EBWAIT.set(id,at);redraw();
+  window.postMessage({ccs:'fastEbay',key:k,source:s,url},location.origin);
+  setTimeout(()=>{if(EBWAIT.get(id)===at)ebFail({key:k,source:s,error:'timeout'})},45e3)}
+function ebFail(d){const {key:k,source:s,error:why}=d;if(!EBWAIT.delete(k+'|'+s))return;
+  if(why==='check'||why==='error'){const n=ebOff().n+1;ls.set('ebOff',{n,until:Date.now()+(n>1?6*36e5:15*6e4)})}
+  const sealed=String(k).startsWith('sealed:');if(sealed?k!==sKey():k!==key())return;
+  if(sealed)sRenderSrc(s);else renderSource(s);
+  const el=$((sealed?'#sp-src-':'#src-')+s);if(!el)return;const n=document.createElement('div');n.className=why==='empty'?'msg info':'msg bad';n.style.margin='8px 0';
+  n.innerHTML=(why==='check'?'<b>eBay wants to check you\'re human.</b> Open it, finish the check, and the helper reads the page there and sends it back.'
+    :why==='empty'?'eBay found nothing for this search. Open it to look around, or edit the eBay search words below.'
+    :why==='timeout'||why==='network'?'eBay didn\'t answer. Check your signal and tap Read again, or open the page.'
+    :'eBay didn\'t give a normal page ('+esc(why)+').')+' <button class="btn sm dark" data-ebopen="'+s+'" style="margin-top:6px">Open '+EBNAME[s]+' in a new tab</button>';
+  el.querySelector('.readbar').after(n)}
+function ebDone(k,s,payload){EBWAIT.delete(k+'|'+s);if(!/^ebay/.test(s)||payload.via!=='helper')return;const o=ebOff();if(!o.n)return;
+  if(payload.bg)ls.set('ebOff',{n:0,until:0});else if(o.n<2)ls.set('ebOff',{n:o.n,until:0})}
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='ebayFail')ebFail(d)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ebopen]');if(b){const s=b.dataset.ebopen;b.closest('#v-sealed')?sRead(s,true):readSource(s,links()[s],true);return}
+  if(e.target.closest('[data-ebretry]')){ls.set('ebOff',{n:0,until:0});if(card)renderSources();if(SEALED.prod)sRenderAll()}});
+const ebHint=()=>ebPaused()?'eBay turned away the last background read, so for now Read opens it in a new tab. <button class="lnk" data-ebretry>Try the background again</button>':'Reads in the background, you stay here.';
 function readSource(s,url,forceTab){
   const p=prints[pIdx]||{};
+  if(s!=='tcg'&&!forceTab&&ebOn()&&!ebPaused()){const k=key();if(!ebBusy(k,s))ebStart(k,s,url,()=>renderSource(s));return}
   if(s==='tcg'&&!forceTab&&fastOn()&&!fastPaused()&&!(jpTwin||card.custom)&&p.pid&&/^\d+$/.test(String(p.pid))){
     const k=key();fastWait={k,at:Date.now()};
     const el=$('#src-tcg');const b=el&&el.querySelector('[data-read]');if(b){b.disabled=true;b.textContent='Reading all conditions…'}
@@ -2062,13 +2089,13 @@ function mergeTcg(old,neu){
   return {...old,...neu,sales,listings:listings.slice(0,120),byCond};
 }
 function gotLive(k,s,payload){
-  const cur=liveStore.get(k)||liveLoad(k)||{};if(cur[s]&&cur[s].at===payload.at)return;
+  const cur=liveStore.get(k)||liveLoad(k)||{};if(cur[s]&&cur[s].at>=payload.at)return;ebDone(k,s,payload); // never let an older saved read replace a newer one
   const sealedK=String(k).startsWith('sealed:');
   if(s==='tcg'&&!sealedK)payload=mergeTcg(cur[s],payload);else if(payload.wide==null)payload={...payload,wide:wideOn()};
   cur[s]=payload;liveStore.set(k,cur);liveSave(k,cur);
   if(sealedK){sealedGot(k,s,cur);return}
   if(s==='tcg'&&k===key()&&card&&card.lang==='ja'&&/[^\x00-\x7f]/.test(enName||card.name)&&payload.title){const t=payload.title.split(' - ')[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(t&&!/[^\x00-\x7f]/.test(t)){enName=t;$('#c-q').value=ebayQuery();renderLinks()}}
-  if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;srcTab=s;renderSource(s);renderTabs();renderMath()}
+  if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;if(!payload.bg)srcTab=s;renderSource(s);renderTabs();renderMath()}
 }
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.ccs!=='result'||!d.payload)return;if(d.source==='tcg'&&fastWait&&fastWait.k===d.key)fastWait=null;gotLive(d.key,d.source,d.payload)});
 function fastFailed(k,why){fastWait=null;const blocked=/http(403|429)/.test(why);if(blocked)ls.set('fastOff',Date.now()+36e5);if(k!==key())return;renderSource('tcg');const el=$('#src-tcg');if(!el)return;
@@ -2772,7 +2799,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.9.1',HELPER_NEWS='reverse holos: asks TCGplayer for reverse sales only, so regular copies no longer crowd them out';
+const HELPER_LATEST='1.10.0',HELPER_NEWS='eBay is read in the background, so you stay on this page';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
@@ -2940,8 +2967,8 @@ const S_HINT={tcgList:'Every TCGplayer seller listing this product right now, ch
 function sRenderSrc(s){const el=$('#sp-src-'+s);const d=sDataOf(s);const rs=s==='tcgList'?'tcg':s,isT=rs==='tcg';
   const body=!d?`<p class="note">${esc(S_HINT[s])}</p>`:s==='tcg'?sTcgTable(d):s==='tcgList'?sTcgListTable(d):sEbayTable(d,s);
   const vs=s==='ebaySold'&&d&&sFilter(d.items).list.length?`<div class="seg viewseg"><button class="on">List</button><button data-sw="sealed">▶ Slideshow</button></div>`:'';
-  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-sread="${rs}">${d?'↻ Read again':esc(S_SRC[s].btn)}</button><button class="btn" data-spaste="${rs}">Paste</button>
-   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · kept on this phone for 24 hours':(isT&&fastOn()&&!fastPaused()?'Reads in the background, no new tab.':'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}</span></div>
+  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-sread="${rs}" ${ebBusy(sKey(),s)?'disabled':''}>${ebBusy(sKey(),s)?'Reading eBay…':d?'↻ Read again':esc(S_SRC[s].btn)}</button>${!isT&&ebOn()?`<button class="btn" data-ebopen="${s}" title="Open this eBay search in its own tab">Open eBay</button>`:''}<button class="btn" data-spaste="${rs}">Paste</button>
+   <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':'')+' · kept on this phone for 24 hours':(isT&&fastOn()&&!fastPaused()?'Reads in the background, no new tab.':!isT&&ebOn()?ebHint():'Opens the page in a new tab; the helper reads it and sends the numbers back here.')}${d&&!isT&&ebOn()&&ebPaused()?' · '+ebHint():''}</span></div>
    <div class="paste" hidden><textarea rows="4" placeholder="On the ${isT?'TCGplayer':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${rs}">Use pasted text</button></div></div>${vs}${body}`}
 function sTcgListTable(d){const all=(d.listings||[]).filter(r=>r.price>0).slice().sort((a,b)=>sTot(a)-sTot(b));
   if(!all.length)return `<p class="note">${d.sealed?'Nobody has this listed on TCGplayer right now.':'No listings came through. Update the helper (red dot on the Helper button) and tap Read again.'}</p>`;
@@ -2980,6 +3007,7 @@ function sEbayTable(d,s){const items=d.items||[];boApply(items);if(!items.length
   return `${sum}${f.list.length?`<table class="t">${head}${f.list.map(r=>row(r,'')).join('')}</table>`:'<p class="note">None of these match the product closely enough. Check the left-out list below, or edit the eBay search words.</p>'}
     ${f.out.length?`<details style="margin-top:8px"><summary class="sub">${f.out.length} left out. Each one says why; tap ＋ Count it if it really is this product</summary><table class="t" style="margin-top:6px">${head}${f.out.map(([r,w])=>row(r,w)).join('')}</table></details>`:''}`}
 function sRead(s,forceTab){const p=SEALED.prod;if(!p)return;const k=sKey(),L=sLinks(),url=L[s];
+  if(s!=='tcg'&&!forceTab&&ebOn()&&!ebPaused()){if(!ebBusy(k,s))ebStart(k,s,url,()=>sRenderSrc(s));return}
   if(s==='tcg'&&!forceTab&&fastOn()&&!fastPaused()){SEALED.wait={k,at:Date.now()};
     $$('#sp-src-tcg [data-sread],#sp-src-tcgList [data-sread]').forEach(b=>{b.disabled=true;b.textContent='Reading…'});
     window.postMessage({ccs:'fastTcg',key:k,productId:String(p.pid),ptype:'',url,sealed:true},location.origin);
@@ -2992,7 +3020,7 @@ function sFastFailed(k,why){SEALED.wait=null;const blocked=/http(403|429)/.test(
   n.innerHTML=`Background read didn't work (${esc(why)}).${blocked?' TCGplayer is turning away background reads, so for the next hour Read opens the page instead.':''} <button class="btn sm dark" data-sread-tab>Open TCGplayer &amp; read the page</button>`;
   el.querySelector('.readbar').after(n);n.querySelector('[data-sread-tab]').onclick=()=>sRead('tcg',true)}
 function sealedGot(k,s,cur){if(s==='tcg'&&SEALED.wait&&SEALED.wait.k===k)SEALED.wait=null;if(k!==sKey())return;SEALED.live=cur;
-  if(!(s==='tcg'&&SEALED.tab==='tcgList'))SEALED.tab=s;if(s==='tcg')sRenderSrc('tcgList');sRenderSrc(s);sRenderTabs()}
+  if(!(s==='tcg'&&SEALED.tab==='tcgList')&&!(cur[s]&&cur[s].bg))SEALED.tab=s;if(s==='tcg')sRenderSrc('tcgList');sRenderSrc(s);sRenderTabs()}
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='fastFail'&&String(d.key||'').startsWith('sealed:'))sFastFailed(d.key,d.error||'error')});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sstab]');if(!b||!b.closest('#v-sealed'))return;SEALED.tab=b.dataset.sstab;sRenderTabs()});
 $('#sp-view').addEventListener('click',e=>{const t=e.target;
