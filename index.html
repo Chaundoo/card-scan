@@ -2031,7 +2031,8 @@ function kompOpen(saved){const u=saved&&kompSaved()||'https://app.komptcg.com/sc
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
   if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,want:saved?null:kompWant(),label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
-function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.18.0');if(!g){el.innerHTML='';return}
+function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.18.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
+  if(!g){el.innerHTML='';return}
   let body='';
   if(!d)body=`<p class="note">Komp opens, searches and picks this card for you. Check it\'s the right one, tap <b>Read this page</b>, and come back.</p>`;
   else{const x=kompStats(d),bad=(d.sales||[]).filter(r=>r.flag).length,kv=(a,b,n)=>b?`<div class="kv"><span>${a}</span><b>${b}</b>${n?`<div class="sub">${n}</div>`:''}</div>`:'';
