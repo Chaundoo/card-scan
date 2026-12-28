@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.11.0
+// @version      1.12.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -25,7 +25,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.11.0';
+  const VER = '1.12.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -208,6 +208,8 @@
   // A real human check, not just any page that has the word "captcha" somewhere in its code (most eBay pages do)
   const isCheck = (d, url, status) => status === 403 || status === 429 || /splashui|\/captcha|\/challenge|signin\.ebay/i.test(url || '') ||
     (!isListing(d) && /pardon our interruption|security measure|checking your browser|verify (yourself|you)|robot/i.test(d.title || ''));
+  // eBay turned the background request away (its "Sorry, something went wrong" page or a plain refusal): there is no check to do
+  const isChallenge = (d, url) => /splashui|\/captcha|\/challenge|signin\.ebay/i.test(url || '') || (!isListing(d) && /pardon our interruption|security measure|checking your browser|verify (yourself|you)|robot/i.test(d.title || ''));
   const isError = d => /error page/i.test(d.title || '');
   // "This item is no longer available" page: the sold listing is one tap further, behind "See original listing"
   function originalLink(d, id) {
@@ -289,7 +291,7 @@
        One page at a time with a pause between, newest ask first, kept for 7 days, stops if eBay asks for a human check. */
     if (gmx) {
       document.documentElement.dataset.ccsPhotos = '1';
-      const queue = []; let busy = false, pauseUntil = 0, misses = 0, okSeen = 0;
+      const queue = []; let busy = false, pauseUntil = 0, misses = 0, okSeen = 0, why = 'refused';
       const reply = (url, imgs, error, date) => window.postMessage({ ccs: 'photosResult', url, imgs: imgs || [], error: error || '', date: date || null }, location.origin);
       const page = url => new Promise((res, rej) => gmx({ method: 'GET', url, timeout: 20000, headers: { Accept: 'text/html' }, onload: r => res(r), onerror: () => rej(new Error('network')), ontimeout: () => rej(new Error('timeout')) }));
       /* background eBay read (v1.10): fetches the one results page Card Scan would have opened, once per tap. If eBay asks for a
@@ -332,13 +334,13 @@
             const url = queue.shift();
             const cache = await get('photos2', {}); const hit = cache[url];
             if (hit && 'date' in hit && Date.now() - hit.at < 7 * 864e5) { reply(url, hit.imgs, '', hit.date); continue; }
-            if (Date.now() < pauseUntil) { reply(url, null, misses > 1 ? 'blocked' : 'check'); continue; }
+            if (Date.now() < pauseUntil) { reply(url, null, misses > 1 ? 'blocked' : why); continue; }
             // ?nordt=true stops eBay from redirecting a sold listing to a similar one that's still for sale
             let r; try { r = await page(url + '?nordt=true&orig_cvip=true'); } catch (e) { reply(url, null, 'network'); await sleep(1500); continue; }
             const id = url.match(/\/itm\/(\d+)/)[1], parse = x => new DOMParser().parseFromString(x.responseText || '', 'text/html');
             let pd = parse(r);
-            const stop = () => { // after you've passed a check and it still refuses, asking again soon won't help: wait longer
-              misses++; pauseUntil = Date.now() + (misses > 1 ? 30 : 3) * 60e3; reply(url, null, misses > 1 ? 'blocked' : 'check'); queue.length = 0; };
+            const stop = () => { why = isChallenge(pd, r.finalUrl) ? 'check' : 'refused'; // after you've passed a check and it still refuses, asking again soon won't help: wait longer
+              misses++; pauseUntil = Date.now() + (misses > 1 ? 30 : 3) * 60e3; reply(url, null, misses > 1 ? 'blocked' : why); queue.length = 0; };
             if (isCheck(pd, r.finalUrl, r.status)) { stop(); break; }
             if (r.status >= 400 || isError(pd)) { reply(url, null, 'http' + r.status); await sleep(1500); continue; }
             const orig = !isListing(pd) && originalLink(pd, id);
@@ -360,12 +362,19 @@
       window.addEventListener('message', e => {
         if (e.origin !== location.origin) return; const d = e.data || {};
         // you tapped Open on eBay: remember which sale, so the helper knows to read that page
-        if (d.ccs === 'openItm' && /^https:\/\/www\.ebay\.com\/itm\/\d+$/.test(d.url || '')) { set('pendingItm', { url: d.url, at: Date.now() }); return; }
+        if (d.ccs === 'openItm' && /^https:\/\/www\.ebay\.com\/itm\/\d+$/.test(d.url || '')) {
+          const at = Date.now(); set('pendingItm', { url: d.url, next: [], at });
+          // the sales after it that still need photos, so the eBay page can offer "Next sale"
+          (async () => { const c = await get('photos2', {}); const next = (Array.isArray(d.next) ? d.next : []).filter(u => /^https:\/\/www\.ebay\.com\/itm\/\d+$/.test(u) && u !== d.url && !c[u]).slice(0, 40);
+            const p = await get('pendingItm', null); if (p && p.at === at) await set('pendingItm', { ...p, next }); })();
+          return;
+        }
         if (d.ccs !== 'photos' || !/^https:\/\/www\.ebay\.com\/itm\/\d+$/.test(d.url || '')) return;
         (async () => {
           // photos fetched before answer at once, no eBay page visit
           const hit = (await get('photos2', {}))[d.url];
           if (hit && 'date' in hit && Date.now() - hit.at < 7 * 864e5) { reply(d.url, hit.imgs, '', hit.date); return; }
+          if (d.cacheOnly) return; // only asking whether these photos are already here
           // an eBay page opened fine in its own tab since the last refusal: worth trying the background again, once
           const ok = await get('ebayOk', 0); if (ok > okSeen) { okSeen = ok; if (misses < 2) pauseUntil = 0; }
           const i = queue.indexOf(d.url); if (i >= 0) queue.splice(i, 1);
@@ -387,22 +396,30 @@
       const el = document.createElement('div');
       el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:2147483647;background:#1b2540;color:#fff;font:600 14px/1.35 system-ui,-apple-system,sans-serif;border-radius:12px;padding:11px 14px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:420px;margin:auto';
       const say = t => { el.textContent = t; if (!el.isConnected) document.body.appendChild(el); }; el.onclick = () => el.remove();
+      // finished with this sale: a button for the next one, so you can collect several without going back in between. One page per tap.
+      const end = async t => {
+        say(t); const q = await get('pendingItm', null); const next = (q && q.next) || []; if (!next.length) return;
+        const b = document.createElement('button'); b.textContent = 'Next sale \u203a  (' + next.length + ' left)';
+        b.style.cssText = 'display:block;width:100%;margin-top:9px;border:0;border-radius:9px;padding:11px;background:#e3a800;color:#1b1400;font:700 15px system-ui,-apple-system,sans-serif';
+        b.onclick = async e => { e.stopPropagation(); if (b.disabled) return; b.disabled = true; b.textContent = 'Opening\u2026'; await set('pendingItm', { url: next[0], next: next.slice(1), at: Date.now() }); location.href = next[0] + '?nordt=true&orig_cvip=true&ul_noapp=1#ul_noapp'; };
+        el.appendChild(b);
+      };
       const once = k => { try { const x = 'ccs.' + k + id; if (sessionStorage.getItem(x)) return false; sessionStorage.setItem(x, '1'); return true; } catch (e) { return false; } };
-      if (isError(document)) { if (once('r')) { say('eBay had a hiccup. Reloading once…'); await sleep(1500); location.reload(); } else say('eBay is having trouble with this page. Try again in a minute.'); return; }
+      if (isError(document)) { if (once('r') || once('r2')) { say('eBay had a hiccup. Reloading…'); await sleep(2500); location.reload(); } else await end('eBay still won\'t show this page. Reload it in a minute.'); return; }
       if (isCheck(document, location.href, 200)) { say('Finish eBay\'s check. I\'ll read the photos right after.'); return; }
       await set('ebayOk', Date.now());
       const wait = async ms => { const t = Date.now(); while (Date.now() - t < ms) { if (isListing(document)) return true; if (originalLink(document, id)) return false; await sleep(250); } return isListing(document); };
       if (!(await wait(8000))) {
         const o = originalLink(document, id);
         if (o && once('o')) { say('Opening the original listing…'); location.href = o; return; }
-        say('This page has no photos of that sale. Go back to CCS: other sales can load again.'); return;
+        await end('This page has no photos of that sale. Go back to CCS: other sales can load again.'); return;
       }
       const canon = (document.querySelector('link[rel="canonical"]') || {}).href || '';
-      if (!location.pathname.includes(id) || (/\/itm\//.test(canon) && !canon.includes(id))) { say('eBay opened a different listing, so I didn\'t use its photos.'); return; }
+      if (!location.pathname.includes(id) || (/\/itm\//.test(canon) && !canon.includes(id))) { await end('eBay opened a different listing, so I didn\'t use its photos.'); return; }
       await sleep(400); const imgs = photosOf(document);
-      if (!imgs.length) { say('Couldn\'t find photos on this page.'); return; }
+      if (!imgs.length) { await end('Couldn\'t find photos on this page.'); return; }
       await savePhotos(p.url, imgs, itmDate(document)); await set('ebayOk', Date.now());
-      say(imgs.length + ' photo' + (imgs.length === 1 ? '' : 's') + ' sent to CCS \u2713 Go back to that tab.');
+      await end(imgs.length + ' photo' + (imgs.length === 1 ? '' : 's') + ' sent to CCS \u2713');
     })();
     return;
   }
