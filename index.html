@@ -728,13 +728,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.11.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.11.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.10.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.11.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2235,7 +2235,14 @@ function swRender(at){const L=swSorted();SW.sorted=L;SW.cur=at||0;SW.f=swF(swD()
   feed.querySelectorAll('.sw-slide').forEach(el=>{SW.obs.observe(el);swWire(el)});
   swAhead()}
 // the sale on screen and the next 3: pictures preloaded; listing photos asked for the next 2
-function swAhead(){for(let k=0;k<=2;k++)swPrep(SW.cur+k,k>1);swPrep(SW.cur-1,true)}
+// extra photos need the listing's page, and many page loads in a row is what makes eBay ask for a human check: so only the sale you stop on
+function swAhead(){for(const k of [0,1,2,-1])swPrep(SW.cur+k,true);clearTimeout(SW.linger);SW.linger=setTimeout(()=>{if(!$('#sw').hidden)swPrep(SW.cur)},400)}
+const SWMSG={check:'eBay wants a human check for more photos. Tap Open on eBay: they show up here when you come back.',blocked:'eBay isn\'t giving the helper more photos right now. Tap Open on eBay and this sale\'s photos show up here when you come back.'};
+// back from eBay: ask again for the sale on screen (photos the helper read there come back at once)
+function swBack(){if(document.hidden||$('#sw').hidden||!SW.sorted||!(SW.err||SW.opened))return;const u=SW.opened;SW.err='';SW.opened='';if(u){SW.asked.delete(u);if(!(SW.photos.get(u)||[]).length)SW.photos.delete(u);if(SW.moved)SW.moved.delete(u)}
+  const i=u?SW.sorted.findIndex(r=>r.url===u):-1;if(i>=0&&i!==SW.cur)swPrep(i);swPrep(SW.cur)}
+document.addEventListener('visibilitychange',swBack);addEventListener('pageshow',swBack);
+document.addEventListener('click',e=>{const a=e.target.closest('[data-swlink]');if(!a)return;const r=(SW.sorted||[])[+(a.closest('.sw-slide')||{dataset:{i:-1}}).dataset.i];if(!r||!r.url)return;SW.opened=r.url;window.postMessage({ccs:'openItm',url:r.url},location.origin)},true);
 function swCount(){$('#sw-cnt').textContent=SW.sorted&&SW.sorted.length?(SW.cur+1)+' / '+SW.sorted.length:''}
 function swPrep(i,imgOnly){const L=SW.sorted||[];const r=L[i];const el=$('#sw-feed').querySelector(`.sw-slide[data-i="${i}"]`);if(!r||!el)return;
   const ims=el.querySelectorAll('.sw-strip img');ims.forEach((im,j)=>{if(j===0){if(!im.src)im.src=r.img||im.dataset.hi;swHi(im)}else if(j===1){swHi(im)}});
@@ -2243,7 +2250,7 @@ function swPrep(i,imgOnly){const L=SW.sorted||[];const r=L[i];const el=$('#sw-fe
   const msg=el.querySelector('[data-msg]');
   if(!r.url||SW.photos.has(r.url))return;
   if(!helperOn()||!photosOn()){if(msg&&i===SW.cur)msg.textContent=helperOn()?'Update the helper to see every photo of each listing. Showing the main photo.':'Showing the main photo. Install the helper to see every photo.';return}
-  if(SW.err==='check'){if(msg&&i===SW.cur)msg.textContent='eBay wants a human check. Tap Open on eBay, do the check there, then come back.';return}
+  if(SW.err){if(msg&&i===SW.cur)msg.textContent=SWMSG[SW.err];return}
   if(SW.asked.has(r.url))return;SW.asked.add(r.url);
   window.postMessage({ccs:'photos',url:r.url,ahead:i-SW.cur},location.origin)}
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;let d=e.data;if(!d||d.ccs!=='photosResult')return;
@@ -2255,11 +2262,12 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin)return;let d
   // photos only count if the listing's own main photo (the search thumbnail) is among them; otherwise they're another listing's
   const pidOf=u=>(String(u||'').match(/\/g\/([^/]+)\//)||[])[1];
   if(!d.error&&SW.sorted){const r0=(SW.list||[]).find(r=>r.url===d.url);const tid=r0&&pidOf(r0.img);if(tid&&!(d.imgs||[]).some(u=>pidOf(u)===tid))d={...d,error:'moved',imgs:[]}}
-  if(d.error){SW.err=d.error==='check'?'check':'';if(d.error!=='check')SW.photos.set(d.url,null);if(d.error==='moved'){(SW.moved=SW.moved||new Set()).add(d.url)}}else{SW.err='';SW.photos.set(d.url,(d.imgs||[]).slice(0,12))}
+  if(d.error){SW.err=SWMSG[d.error]?d.error:'';if(!SW.err)SW.photos.set(d.url,null);if(d.error==='moved'){(SW.moved=SW.moved||new Set()).add(d.url)}}else{SW.err='';SW.photos.set(d.url,(d.imgs||[]).slice(0,12))}
   if($('#sw').hidden||!SW.sorted)return;const i=SW.sorted.findIndex(r=>r.url===d.url);if(i<0)return;
   const el=$('#sw-feed').querySelector(`.sw-slide[data-i="${i}"]`);if(!el)return;
   if(d.error==='moved'){const a=el.querySelector('[data-swlink]');const r1=SW.sorted[i];if(a&&r1)a.outerHTML=swLink(r1)}
-  if(d.error){const m=el.querySelector('[data-msg]');if(m&&i===SW.cur)m.textContent=d.error==='check'?'eBay wants a human check. Tap Open on eBay, do the check there, then come back.':(d.error==='moved'?'eBay took this sale\'s page down. Find this sale on eBay searches sold listings for it.':'Couldn\'t load more photos for this one. Showing the main photo.');return}
+  if(d.error){const m=el.querySelector('[data-msg]');if(m&&i===SW.cur)m.textContent=SWMSG[d.error]||(d.error==='moved'?'eBay took this sale\'s page down. Find this sale on eBay searches sold listings for it.':'Couldn\'t load more photos for this one. Showing the main photo.');return}
+  {const m=el.querySelector('[data-msg]');if(m)m.textContent=''}
   // add the extra photos behind the one already showing (no reload, no flash)
   const imgs=(d.imgs||[]).slice(0,12);if(imgs.length<2)return;const st=el.querySelector('.sw-strip');const have=st.querySelectorAll('img').length;
   const pid=u=>(String(u).match(/\/g\/([^/]+)\//)||[])[1];const first=st.querySelector('img');
@@ -2804,7 +2812,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.10.0',HELPER_NEWS='eBay is read in the background, so you stay on this page';
+const HELPER_LATEST='1.11.0',HELPER_NEWS='slideshow photos load after you open a sale on eBay, no more stuck human check';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
