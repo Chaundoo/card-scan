@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.15.0
+// @version      1.16.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.15.0';
+  const VER = '1.16.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -279,7 +279,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), first: !!d.first, sealed: !!d.sealed, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -450,14 +450,38 @@
       document.body.appendChild(el); el.querySelector('[data-x]').onclick = () => el.remove();
       // on a slab's page the button reads it; anywhere else on Komp it copies the cert again for Komp's search
       const onCard = () => location.pathname.startsWith('/card-results'); let was = null;
+      // types your card into Komp's own search box, once per tap in Card Scan. You pick the result; nothing is read here
+      const seen = e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 8 && getComputedStyle(e).visibility !== 'hidden' && !el.contains(e); };
+      const findBox = () => [...document.querySelectorAll('input, textarea')].find(i => seen(i) && !i.disabled && !/email|password|tel|number|checkbox|radio|file/i.test(i.type) &&
+        (i.type === 'search' || /^(searchbox|combobox)$/.test(i.getAttribute('role') || '') || /search|cert|card/i.test([i.placeholder, i.getAttribute('aria-label'), i.name, i.id].join(' '))));
+      const findOpener = () => [...document.querySelectorAll('button, a, [role="button"], [role="tab"], [role="link"]')].find(b => seen(b) && /^search\b/i.test((b.getAttribute('aria-label') || b.innerText || '').trim()) && (b.innerText || '').length < 30);
+      let busy = false, last = '';
+      const idle = t => { say(t); const canAlt = p.alt && last === p.copy && p.alt !== p.copy; go.dataset.do = canAlt ? 'alt' : last ? 'again' : 'copy'; go.textContent = canAlt ? 'Try without the grade' : last ? 'Search again' : 'Copy again'; };
+      async function search(words) {
+        if (busy) return; busy = true; say('Searching Komp for ' + words + '\u2026');
+        try {
+          let box = null, opened = false;
+          for (let i = 0; i < 20 && !box; i++) { box = findBox(); if (!box && !opened && i > 3) { const o = findOpener(); if (o) { opened = true; o.click(); } } if (!box) await sleep(400); }
+          if (!box) { idle('Paste ' + p.copy + ' into Komp\'s search, then open your card.'); return; }
+          box.focus(); const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(box, words);
+          box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
+          if (box.form && box.form.requestSubmit) box.form.requestSubmit();
+          else for (const type of ['keydown', 'keypress', 'keyup']) box.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          last = words; if (!onCard()) idle('Searched for ' + words + '. Tap your card, then Read.');
+        } finally { busy = false; }
+      }
       const mode = () => { const c = onCard(); if (c === was) return; was = c;
-        say(c ? 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.' : p.copy ? 'Paste ' + p.copy + ' into Komp\'s search, then open the slab.' : 'Search Komp for ' + (p.label || 'your slab') + ' and open it.');
-        go.textContent = c ? 'Read this page' : 'Copy again'; go.style.display = c || p.copy ? '' : 'none'; };
+        if (c) { say('CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
       mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
+      if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
       let sure = '';
       go.onclick = async () => {
-        if (!onCard()) { try { await navigator.clipboard.writeText(p.copy); go.textContent = 'Copied \u2713'; setTimeout(() => { if (!onCard()) go.textContent = 'Copy again'; }, 1500); } catch (e) { say('Type ' + p.copy + ' into Komp\'s search.'); } return; }
+        if (!onCard()) {
+          if (go.dataset.do === 'alt') return search(p.alt); if (go.dataset.do === 'again') return search(p.copy);
+          try { await navigator.clipboard.writeText(p.copy); go.textContent = 'Copied \u2713'; } catch (e) { say('Type ' + p.copy + ' into Komp\'s search.'); } return;
+        }
         let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end);
         if (from < 0) { say('Open the slab\'s sales page first (the one with Previous Sales), then tap Read.'); return; }
         t = t.slice(from); const stop = t.indexOf('Japanese Listings'); t = t.slice(0, stop > 0 ? Math.min(stop, 15000) : 15000);

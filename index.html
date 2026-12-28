@@ -434,8 +434,6 @@ html.phone .sw-nav{display:none}
 .cam-auto button.on{color:var(--gold);border-color:var(--gold)}
 .cam-auto .ast{color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000;min-height:16px}
 .cam-guide{transition:border-color .15s}
-.cam-guide.slab{width:min(76vw,calc(66vh*.61));aspect-ratio:.61}.cam-guide.slab .cam-name{height:22%;background:rgba(240,189,42,.12)}.cam-guide.slab .cam-num{display:none}
-.slabbox{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .cam-guide.lock{border-color:#3ddc84}
 .cam-guide .afill{position:absolute;left:0;bottom:-10px;height:5px;width:0;border-radius:99px;background:#3ddc84}
 .preview{cursor:crosshair}
@@ -584,20 +582,11 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
         <input id="cam" type="file" accept="image/*" capture="environment" hidden>
         <img id="preview" class="preview" alt="" hidden>
         <div class="sub" id="tap-tip" hidden>Wrong read? Tap the number (or the name) on the picture to zoom in on it.</div>
-        <div class="seg" id="scan-kind"><button data-sk="card" class="on">Raw card</button><button data-sk="slab">Slab</button></div>
         <button class="btn primary big" id="snap-btn">📷 Take picture of card</button>
-        <div class="sub" id="snap-tip">Any language. Matches by picture, then double-checks the number. Line the card up in the box; cut glare where you can.</div><button class="btn sm" id="pm-ready" hidden>Get picture matcher ready (~40 MB, once; use Wi-Fi)</button>
+        <div class="sub" id="snap-tip">Any language. Matches by picture, then double-checks the number. Line the card up in the box; cut glare where you can. Slab? Line up the card inside it, not the whole case.</div><button class="btn sm" id="pm-ready" hidden>Get picture matcher ready (~40 MB, once; use Wi-Fi)</button>
         <div style="width:100%;max-width:340px" id="ocr-prog" hidden><div class="sub" id="ocr-status">Reading…</div><div class="prog"><i id="ocr-bar"></i></div></div>
       </div>
       <div id="pm-status"></div>
-      <div id="slab-box" class="slabbox" hidden>
-        <div class="row">
-          <label class="field" style="flex:0 1 96px"><span>Grader</span><select id="sl-co"><option>PSA</option><option>CGC</option><option>BGS</option><option>TAG</option></select></label>
-          <label class="field" style="flex:0 1 84px"><span>Grade</span><input id="sl-gr" inputmode="decimal" placeholder="10" autocomplete="off"></label>
-          <label class="field" style="flex:1 1 130px"><span>Cert number</span><input id="sl-cert" inputmode="numeric" placeholder="100618293" autocomplete="off"></label>
-        </div>
-        <p class="note" id="sl-note" style="margin:8px 0 0">Snap the slab, or type these in and find the card by name below. Then tap your card.</p>
-      </div>
       <details class="manual" id="manual" style="margin-top:12px"><summary>Search by name or number</summary>
       <div class="row" style="margin-top:10px">
         <label class="field"><span>Name (+ set or details if known)</span><input id="f-name" placeholder="Plasma Storm Charizard" autocomplete="off"></label>
@@ -650,8 +639,9 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
           <h2 style="margin:0">Live comps</h2><span class="sub" id="comps-helper"></span>
         </div>
         <div class="gradebar">
-          <div class="seg" id="kind-seg"><button data-k="raw">Raw</button><button data-k="psa">PSA slab</button></div>
-          <div class="seg" id="grade-seg" hidden><button data-g="1">1</button><button data-g="2">2</button><button data-g="3">3</button><button data-g="4">4</button><button data-g="5">5</button><button data-g="6">6</button><button data-g="7">7</button><button data-g="8">8</button><button data-g="9">9</button><button data-g="10">10</button></div>
+          <div class="seg" id="kind-seg"><button data-k="raw">Raw</button><button data-k="psa">Slab data</button></div>
+          <div class="seg" id="grader-seg" hidden><button data-gr="PSA">PSA</button><button data-gr="CGC">CGC</button><button data-gr="BGS">BGS</button><button data-gr="TAG">TAG</button></div>
+          <div class="seg" id="grade-seg" hidden></div>
           <span class="sub" id="grade-note"></span>
         </div>
         <div class="stabs" id="stabs" role="tablist"></div>
@@ -740,13 +730,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.16.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.16.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.16.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -755,7 +745,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   <div id="cam-modal" class="cam-modal" hidden>
     <video id="cam-video" playsinline muted autoplay></video>
     <div class="cam-guide" id="cam-guide"><div class="cam-name"></div><div class="cam-num"></div><div class="afill" id="cam-afill"></div></div>
-    <div class="cam-tip">Line the card up inside the box. Pinch or tap 2×/3× to zoom in from across the table.</div>
+    <div class="cam-tip">Line the card up inside the box (for a slab, just the card inside it). Pinch or tap 2×/3× to zoom in.</div>
     <div class="cam-auto"><button id="cam-auto" aria-pressed="true">Auto-snap: On</button><div class="ast" id="cam-ast"></div></div>
     <div class="cam-zoom"><div class="zlbl" id="zlbl">1×</div><input type="range" id="zrange" min="1" max="6" step="0.1" value="1" aria-label="Zoom"><div class="zbtns" id="zbtns"></div></div>
     <div class="cam-bar"><button class="btn" id="cam-cancel">Cancel</button><button class="shutter" id="cam-shot" aria-label="Take picture"></button><button class="btn" id="cam-file">Photo</button></div>
@@ -980,7 +970,7 @@ $('#snap-btn').addEventListener('click',openCamera);
 $('#cam-cancel').addEventListener('click',closeCamera);
 $('#cam-file').addEventListener('click',()=>{warmPM();closeCamera();$('#cam').click()});
 $('#cam-shot').addEventListener('click',snapNow);
-function snapNow(){if(!stream)return;const c=grabGuide();closeCamera();(slabMode?handleSlab:handleCard)(c,true)}
+function snapNow(){if(!stream)return;const c=grabGuide();closeCamera();handleCard(c,true)}
 /* auto-snap: watches the box and takes the picture by itself once the card has been held steady and in focus for a moment */
 const AUTO={on:ls.get('autoSnap',true),timer:null,prev:null,still:0,best:0,t0:0};
 const AUTO_HOLD=900,AUTO_TICK=150;
@@ -1030,62 +1020,8 @@ $('#cam').addEventListener('change',async e=>{
   const c=document.createElement('canvas');
   if(bmp.width>bmp.height*1.15){c.width=bmp.height;c.height=bmp.width;const g=c.getContext('2d');g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(bmp,0,0)}
   else{c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0)}
-  (slabMode?handleSlab:handleCard)(c,false);
+  handleCard(c,false);
 });
-/* ---------- slabs: read the grader's label (big clean print), then match the card inside ---------- */
-let slabMode=false,SLAB=null; // SLAB: the slab being looked at {co,grade,cert,id}
-function setScanKind(k){slabMode=k==='slab';$$('#scan-kind button').forEach(b=>b.classList.toggle('on',b.dataset.sk===k));$('#slab-box').hidden=!slabMode;
-  $('#snap-btn').textContent=slabMode?'📷 Take picture of slab':'📷 Take picture of card';$('#cam-guide').classList.toggle('slab',slabMode);
-  $('#snap-tip').textContent=slabMode?'Fill the box with the whole slab, label at the top. Tilt it a little if the label has glare.':'Any language. Matches by picture, then double-checks the number. Line the card up in the box; cut glare where you can.';
-  $('.cam-tip').textContent=slabMode?'Line the whole slab up inside the box, with its label in the top part.':'Line the card up inside the box. Pinch or tap 2×/3× to zoom in from across the table.'}
-$('#scan-kind').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(b)setScanKind(b.dataset.sk)});
-const GRADE_WORDS=[[/GEM\s*-?\s*(MT|MINT|M[IT]\b)/,'10'],[/PRISTINE/,'10'],[/NM\s*-?\s*MT/,'8'],[/EX\s*-?\s*MT/,'6'],[/VG\s*-?\s*EX/,'4'],[/\bMINT\b/,'9'],[/\bNM\s*$/m,'7'],[/\bVG\s*$/m,'3'],[/\bGOOD\s*$/m,'2']];
-function parseSlabLabel(t){
-  const up=String(t||'').toUpperCase().replace(/[|]/g,'I');const lines=up.split('\n').map(l=>l.trim()).filter(Boolean);const r={co:'',grade:'',cert:'',num:'',name:'',ja:/\bJPN|JAPAN/.test(up)};
-  r.co=/\bCGC\b/.test(up)?'CGC':/\bBGS\b|BECKETT/.test(up)?'BGS':/\bTAG\b/.test(up)&&!/TAG\s*TEAM/.test(up)?'TAG':/\bPSA\b/.test(up)?'PSA':'';
-  const certs=[...up.replace(/(?<=\d)[O](?=\d)/g,'0').matchAll(/(?<![\d#])\d{7,10}(?!\d)/g)].map(m=>m[0]);if(certs.length)r.cert=certs[certs.length-1];
-  const w=GRADE_WORDS.find(([re])=>re.test(up));
-  // a grade standing alone at the end of a line (10, 9, 9.5), but never the card number (#10)
-  const nums=lines.map(l=>(l.match(/(?:^|[^\d#.\/])(10|[1-9](?:\.5)?)$/)||[])[1]).filter(Boolean);
-  // Beckett style: the number first (9.5 GEM MINT)
-  const lead=(up.match(/(?:^|\n)\s*(10|[1-9](?:\.5)?)\s+(?:GEM|MINT|NM|EX|VG|GOOD|PRISTINE)/)||[])[1];if(lead)nums.unshift(lead);
-  r.grade=w?(nums.includes(w[1])||!nums.length||r.co===''||r.co==='PSA'?w[1]:nums[0]):nums[0]||'';
-  const n=up.match(/#\s?([A-Z]{0,4}\d{1,3}[A-Z]?)\b/)||up.match(/\b(\d{1,3})\/\d{2,3}\b/);if(n)r.num=n[1].replace(/^0+(?=\d)/,'');
-  r.name=findSpecies(lines.filter(l=>!/^(19|20)\d\d\b/.test(l)).join('\n').replace(/[\/]/g,' ').replace(/-?(REV\.?|REVERSE)?\s*(HOLO|FOIL)\b/g,' '))||'';
-  return r}
-const slabScore=r=>(r.cert?2:0)+(r.grade?1:0)+(r.num?1:0)+(r.name?1:0);
-async function readSlabLabel(canvas,isCropped){
-  const w=await getWorker();let best={co:'',grade:'',cert:'',num:'',name:''};
-  const tries=isCropped?[[0,.03,1,.19,2000,false],[0,0,1,.27,2200,false],[0,.03,1,.19,2000,true]]:[[0,0,1,.36,2200,false],[.08,.1,.84,.3,2400,false],[0,0,1,.5,2400,true]];
-  for(const [x,y,ww,h,ow,bin] of tries){const r=parseSlabLabel(await ocr(w,prep(canvas,x,y,ww,h,ow,bin),'line'));
-    // keep what each pass got right: fill gaps from the others
-    const hi=slabScore(r)>slabScore(best)?r:best,lo=hi===r?best:r;best={...hi};for(const k of ['co','grade','cert','num','name'])if(!best[k])best[k]=lo[k];best.ja=hi.ja||lo.ja;
-    if(slabScore(best)===5)break}
-  return best}
-async function handleSlab(canvas,isCropped){
-  lastCard={canvas,isCropped};const pv=$('#preview');pv.src=canvas.toDataURL('image/jpeg',.85);pv.hidden=false;$('#tap-tip').hidden=true;msg('#scan-msg','');pmStatus('');lastRead={};
-  $('#sl-gr').value='';$('#sl-cert').value='';
-  const prog=$('#ocr-prog'),st=$('#ocr-status'),bar=$('#ocr-bar');prog.hidden=false;bar.style.width='15%';st.textContent='Reading the label…';ocrLogger=null;
-  let r={},pic=null;
-  try{r=await readSlabLabel(canvas,isCropped)}catch(e){r={};msg('#scan-msg',e.message||'Couldn\'t read the label','bad')}
-  $('#sl-co').value=r.co||'PSA';$('#sl-gr').value=r.grade||'';$('#sl-cert').value=r.cert||'';
-  bar.style.width='55%';st.textContent='Matching the card inside…';
-  try{await loadPMAll();prog.hidden=false;
-    // the card sits in the lower three quarters of a slab
-    const q=isCropped?[.1,.25,.8,.68]:[.18,.32,.64,.5],c=document.createElement('canvas');c.width=Math.round(canvas.width*q[2]);c.height=Math.round(canvas.height*q[3]);c.getContext('2d').drawImage(canvas,canvas.width*q[0],canvas.height*q[1],c.width,c.height,0,0,c.width,c.height);
-    pic=await pictureMatch(c,isCropped)}catch(e){pic=null;if(e.message!=='nobuild')pmStatus('Picture matching unavailable: '+esc(e.message)+'. Using the label.','bad')}
-  prog.hidden=true;lastRead={name:r.name||'',num:r.num||'',total:''};$('#f-name').value=r.name||'';$('#f-num').value=r.num||'';$('#f-total').value='';
-  let v=pic?verify(pic,lastRead).slice(0,16):[];const agree=v.some(c=>c.chips.includes('# ✓'));
-  // the label's name and number are printed clearly, so they decide when no picture match has that number
-  if(!agree&&(r.name||r.num)){try{const t=(await allSearch((r.name||'')+(r.ja?' japanese':''),r.num||'','')).out.map(({_sec,...c})=>c).slice(0,24).map(c=>({...c,sim:PM.sess?picSim(c.lang||'en',c.id):null,chips:['label match']})).sort((a,b)=>(b.sim??-9)-(a.sim??-9)).slice(0,12);v=t.concat(v.filter(x=>!t.some(y=>y.id===x.id))).slice(0,20)}catch{}}
-  scanMatches=!!pic;renderMatches(v,'Which card is in the slab?');$('#add-own').hidden=!v.length;
-  const got=[r.name,r.num&&'#'+r.num,r.grade&&(r.co||'PSA')+' '+r.grade,r.cert&&'cert '+r.cert].filter(Boolean).join(' · '),miss=[!r.grade&&'grade',!r.cert&&'cert'].filter(Boolean).join(' and ');
-  msg('#scan-msg',(got?'Label reads: '+got+'. ':'Couldn\'t read the label. ')+(miss?'Type the '+miss+' in above. ':'Check it against the slab. ')+(v.length?'Then tap your card.':'Find the card by name below.'),got&&!miss?'info':'bad');if(!v.length)$('#manual').open=true}
-// a card tapped while Slab is on: open it on that grade with the Komp tab ready
-async function openSlab(m){const co=$('#sl-co').value,grade0=$('#sl-gr').value.trim().replace(',','.'),cert=$('#sl-cert').value.replace(/[^\dA-Za-z]/g,'');SLAB={co,grade:grade0,cert,id:m.id};
-  if(gradeBack==null)gradeBack=grade;grade=co==='PSA'&&/^([1-9]|10)$/.test(grade0)?grade0:'raw';srcTab='komp';
-  await openCard({...m,_log:true});if(card&&card.id===m.id){if(cert)certSave(cert);srcTab='komp';renderSources()}}
-
 async function handleCard(canvas,isCropped){
   lastCard={canvas,isCropped};
   const pv=$('#preview');pv.src=canvas.toDataURL('image/jpeg',.85);pv.hidden=false;$('#tap-tip').hidden=false;msg('#scan-msg','');pmStatus('');
@@ -1661,7 +1597,7 @@ function renderMatches(list,title,keep){
 $('#matches').addEventListener('click',e=>{if(e.target.closest('[data-jump]')){const h=$$('#matches .msec')[1];if(h)h.scrollIntoView({behavior:'smooth',block:'start'});return}
   const mb=e.target.closest('[data-more]');
   if(mb){const s=mb.dataset.more,multi=new Set(matches.map(c=>c._sec||'')).size>1;matchesShown[s]=(matchesShown[s]||(multi?6:12))+12;const y=scrollY;renderMatches(matches,$('#matches-title').textContent,true);scrollTo(0,y);return}
-  const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];PICK_SP=m.spPick?{id:m.id,label:m.spPick}:null;snapFor=scanMatches?m.id:null;if(slabMode)openSlab(m);else openCard(m)}});
+  const t=e.target.closest('.tile');if(t){const m=matches[+t.dataset.i];PICK_SP=m.spPick?{id:m.id,label:m.spPick}:null;snapFor=scanMatches?m.id:null;openCard(m)}});
 
 /* ---------- card ---------- */
 let lastMV=null,card=null,prints=[],pIdx=0,cond='LP',live={},enName='',lastRead={},jpTwin=false;
@@ -1696,7 +1632,8 @@ function setPlang(v){if(!card||card.custom||card.lang==='ja'||!PLANG[v])return;p
   const a=ls.get('plang',{});a[plangKey()]=v;ls.set('plang',a);native={name:'',set:''};if(EU.includes(v))loadNative();renderCard()}
 
 // Raw or a PSA slab of one grade. Graded comps are kept apart from raw ones (own saved reads, own Count it choices).
-let grade=ls.get('grade','raw');if(!/^(raw|[1-9]|10)$/.test(String(grade)))grade='raw';
+let grade='raw'; // raw, a PSA grade ('10'), or another grader's ('CGC 9.5')
+const gradeName=g=>/^[A-Z]/.test(g)?String(g):'PSA '+g;
 const psaG=()=>grade==='raw'?'':String(grade);
 const liveStore=new Map();
 // comps you read are kept on this phone for 24 hours, then dropped
@@ -1720,8 +1657,7 @@ function liveSave(k,v){const a=liveAll();a[k]=v;const keys=Object.keys(a);
 function liveSummary(prefix){const a=liveAll();let at=0,n=0;for(const k of Object.keys(a))if(k.startsWith(prefix))for(const s of Object.values(a[k])){n++;at=Math.max(at,s.at)}return n?{n,at}:null}
 const key=()=>card?(jpTwin?'jt':card.lang)+':'+card.id+':'+((prints[pIdx]&&prints[pIdx].special)?'sp'+prints[pIdx].pid:pIdx)+(psaG()?':psa'+psaG():'')+(isEU()?':'+plang:''):'';
 async function openCard(m){
-  if(!m._log)SLAB=null;
-  if(gradeBack!=null&&!m._log){grade=gradeBack;gradeBack=null;if(!psaG())srcTab='tcg'}
+  if(!m._log){gradeBack=null;if(psaG())srcTab=null;grade='raw'}
   show('card');$('#card-empty').hidden=true;$('#card-view').hidden=false;
   card=null;prints=[];live={};document.documentElement.dataset.ccsKey='';$('#c-links').innerHTML='';$('#c-quick').innerHTML='';$('#c-q').value='';['tcg','ebaySold','ebayList','komp'].forEach(x=>$('#src-'+x).innerHTML='');$('#pins-panel').hidden=true;
   $('#c-name').textContent=m.name;$('#c-set').textContent='Loading…';$('#c-art').innerHTML=picTag({...m,custom:false},true);
@@ -2042,14 +1978,19 @@ function renderLinks(){
 $('#c-print').addEventListener('change',e=>{pIdx=+e.target.value;specHint='';renderCard()});
 $('#c-plang').addEventListener('change',e=>setPlang(e.target.value));
 $('#c-q').addEventListener('change',()=>renderLinks());
-function renderGradeBar(){const g=psaG();
+const GRADES={PSA:['1','2','3','4','5','6','7','8','9','10'],other:['5','6','7','7.5','8','8.5','9','9.5','10']};
+const graderOf=g=>/^[A-Z]/.test(g)?g.split(' ')[0]:'PSA',gradeNum=g=>String(g).split(' ').pop();
+function renderGradeBar(){const g=psaG(),co=graderOf(g),list=GRADES[co]||GRADES.other;
   $$('#kind-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.k==='psa')===!!g));
-  $('#grade-seg').hidden=!g;$$('#grade-seg button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
-  $('#grade-note').textContent=g?'PSA '+g+' slabs of the printing you picked · eBay and Komp (TCGplayer doesn\'t sell slabs)':'';
+  $('#grader-seg').hidden=!g;$$('#grader-seg button').forEach(b=>b.classList.toggle('on',b.dataset.gr===co));
+  const gs=$('#grade-seg');gs.hidden=!g;gs.style.gridTemplateColumns='repeat('+list.length+',1fr)';gs.innerHTML=g?list.map(x=>`<button data-g="${x}" class="${x===gradeNum(g)?'on':''}">${x}</button>`).join(''):'';
+  $('#grade-note').textContent=g?'Pick the grade on your slab.':'';
+  $('#searchset').hidden=!!g;$('#stabs').hidden=!!g;
   {const cf=$('#cond-field');if(cf)cf.hidden=!!g}}
-function setGrade(g){gradeBack=null;grade=g;ls.set('grade',g);if(g!=='raw')ls.set('psaLast',g);if(g!=='raw'&&srcTab==='tcg')srcTab='ebaySold';if(g==='raw'&&!(jpTwin||(card&&card.custom)))srcTab='tcg';if(card)renderCard();else renderGradeBar()}
+function setGrade(g){gradeBack=null;grade=g;if(g!=='raw')ls.set('psaLast',g);srcTab=g==='raw'?null:'komp';if(card)renderCard();else renderGradeBar()}
 $('#kind-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k==='raw')setGrade('raw');else if(!psaG())setGrade(String(ls.get('psaLast','10')))});
-$('#grade-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setGrade(b.dataset.g)});
+$('#grader-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const co=b.dataset.gr,n=gradeNum(psaG()),l=GRADES[co]||GRADES.other,v=l.includes(n)?n:'10';setGrade(co==='PSA'?v:co+' '+v)});
+$('#grade-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const co=graderOf(psaG());setGrade(co==='PSA'?b.dataset.g:co+' '+b.dataset.g)});
 $('#c-num').addEventListener('change',()=>{if(!card)return;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=$('#c-num').value.trim();ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks();renderSources();renderMath()});
 
 /* ---------- live sources ---------- */
@@ -2060,11 +2001,11 @@ const SRC={
   komp:{title:'Komp',btn:'Open in Komp',hint:''}
 };
 /* ---------- Komp (slabs): you open the page and tap Read there; this sorts out the text it hands over (Paste works the same way) ---------- */
-const slabNow=()=>SLAB&&card&&SLAB.id===card.id?SLAB:null;
-const slabOther=()=>{const x=slabNow();return !psaG()&&x&&x.grade?x.co+' '+x.grade:''}; // CGC, BGS, TAG and half grades: Komp only
-const wantGrade=()=>psaG()?'PSA '+psaG():slabOther();
-const certSave=c=>{const a=ls.get('certs',{});if(c)a[key()]=c;else delete a[key()];const k=Object.keys(a);if(k.length>150)delete a[k[0]];ls.set('certs',a)};
-const certNow=()=>ls.get('certs',{})[key()]||'';
+const wantGrade=()=>psaG()?gradeName(psaG()):'';
+// what gets typed into Komp's search: name, number, grade. Yours to edit per card
+const kompNum=()=>String($('#c-num').value.trim()||card.localId||'').split('/')[0].replace(/^0+(?=\d)/,'');
+const kompBase=()=>ls.get('kompWords',{})[key().replace(/:psa.*/,'')]||[enName||card.name,kompNum()].filter(Boolean).join(' ');
+function kompBaseSet(v){const a=ls.get('kompWords',{}),k=key().replace(/:psa.*/,'');if(v)a[k]=v;else delete a[k];const q=Object.keys(a);if(q.length>120)delete a[q[0]];ls.set('kompWords',a)}
 const kompSaved=()=>ls.get('kompUrl',{})[key()+'|'+wantGrade()]||'';
 function parseKomp(t,links){
   t=String(t||'').replace(/[\u00a0\t]/g,' ').replace(/[\ue000-\uf8ff]/g,'').replace(/\r/g,'');
@@ -2083,13 +2024,13 @@ function parseKomp(t,links){
   return out}
 // pending, unverified and relisted sales may not be real money, so they're shown but not counted
 function kompStats(d){const c=(d.sales||[]).filter(r=>!r.flag),p=c.map(r=>r.price);if(!p.length)return null;const a=p.slice(0,5),b=p.slice(5,10);return {n:p.length,md:median(p),lo:Math.min(...p),hi:Math.max(...p),r3:mean(p.slice(0,3)),trend:a.length===5&&b.length>=4?(median(a)/median(b)-1)*100:null}}
-function kompOpen(saved){const c=certNow(),u=saved&&kompSaved()||'https://app.komptcg.com/scan',txt=c||[enName||card.name,(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0],wantGrade()].filter(Boolean).join(' ');
+function kompOpen(saved){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+wantGrade();
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
-  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,label:card.name+' '+(wantGrade()||''),grade:wantGrade(),num:(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0]},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
-function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),c=certNow(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.14.0');
+function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.16.0');if(!g){el.innerHTML='';return}
   let body='';
-  if(!d)body=`<p class="note">${c?'Tap Open in Komp: the cert is copied, so paste it into Komp\'s search.':'Tap Open in Komp: the card and grade are copied, so paste them into Komp\'s search. With the cert number typed in above, it finds the exact slab.'} On the slab's page, tap <b>Read this page</b> at the bottom right, then come back.</p>`;
+  if(!d)body=`<p class="note">Komp opens and searches for this card. Tap the right one there, then <b>Read this page</b>, and come back.</p>`;
   else{const x=kompStats(d),bad=(d.sales||[]).filter(r=>r.flag).length,kv=(a,b,n)=>b?`<div class="kv"><span>${a}</span><b>${b}</b>${n?`<div class="sub">${n}</div>`:''}</div>`:'';
     const offG=g&&d.grade&&d.grade!==g;
     body=(offG?`<p class="msg bad" style="margin:0 0 8px">This was read from a <b>${esc(d.grade)}</b> page, but you're looking at ${esc(g)}.</p>`:'')+
@@ -2097,12 +2038,12 @@ function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompS
      <div class="kvs">${kv('Komp value',d.value!=null&&money(d.value))}${kv('Last '+(d.avgN||3)+' average',d.avg!=null?money(d.avg):x&&money(x.r3))}${x?kv('Median',money(x.md),x.n+' counted')+kv('Range',money(x.lo)+' – '+money(x.hi)):''}${x&&x.trend!=null?kv('Trend',(x.trend>=0?'▲ ':'▼ ')+Math.abs(Math.round(x.trend))+'%','last 5 vs the 5 before'):''}${kv('Population',d.pop&&esc(d.pop))}${kv('Cheapest listing',d.low&&money(d.low.price),d.low&&(d.low.ship!=null?'+ '+money(d.low.ship)+' ship':'+ shipping'))}${kv('Japan buyback',d.buy!=null&&money(d.buy),esc(d.buyDate))}</div>
      ${(d.sales||[]).length?`<table class="t" style="margin-top:10px"><tr><th>Date</th><th>Where</th><th>Type</th><th class="r">Price</th></tr>${d.sales.map(r=>`<tr class="${r.flag?'dim':''}"><td style="white-space:nowrap">${esc(shortDate(r.date))}</td><td>${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.src||'Other')}</a>`:esc(r.src||'Other')}</td><td class="sub" style="text-transform:capitalize">${esc(r.type)}${r.flag?`<div class="why">${esc(r.flag)}: not counted</div>`:''}</td><td class="r"><b>${money(r.price)}</b></td></tr>`).join('')}</table>`:'<p class="msg bad">No sales came through. Make sure the Previous Sales table is showing on Komp, then read again.</p>'}
      <p class="note">Read from the Komp page you opened.${bad?' Pending, unverified and relisted sales aren\'t counted.':''} For more sales, tap Komp's Show 10 more before you read.</p>`}
-  el.innerHTML=`<div class="row" style="margin-bottom:8px"><label class="field" style="flex:1 1 150px"><span>Cert number${g?' · '+esc(g):''}</span><input id="k-cert" inputmode="numeric" autocomplete="off" placeholder="On the slab's label" value="${esc(c)}"></label></div>
-   <div class="readbar"><button class="btn primary big" data-kopen="${sv?1:''}">${sv?'Open this slab on Komp':'Open in Komp'}</button>${sv?'<button class="btn" data-kopen="">Search Komp</button>':''}<button class="btn" data-kpaste>Paste</button><span class="when">${d?'Read '+timeAgo(d.at)+' · kept on this phone for 24 hours':'Opens Komp in front. Nothing is read until you tap Read there.'}</span></div>
-   ${old?'<p class="msg bad" style="margin:0 0 8px">Update the helper to 1.14.0 (Helper tab) to get the Read button on Komp. Paste works without it.</p>':''}
+  el.innerHTML=`<div class="readbar"><button class="btn primary big" data-kopen="${sv?1:''}">${sv?'Open this '+esc(g)+' on Komp':'Search Komp for '+esc(g)}</button>${sv?'<button class="btn" data-kopen="">Search again</button>':''}<button class="btn" data-kpaste>Paste</button><span class="when">${d?'Read '+timeAgo(d.at)+' · kept on this phone for 24 hours':'Opens Komp in front. Nothing is read until you tap Read there.'}</span></div>
+   <details style="margin-bottom:8px"><summary class="sub">Searches: ${esc(kompBase())} ${esc(g)}</summary><label class="field" style="margin-top:6px"><span>Card words (the grade is added for you)</span><input id="k-q" autocomplete="off" value="${esc(kompBase())}"></label></details>
+   ${old?'<p class="msg bad" style="margin:0 0 8px">Update the helper to 1.16.0 (Helper button at the top) so Komp searches by itself. Until then, paste the words into Komp\'s search: they\'re copied for you.</p>':''}
    <div class="paste" hidden><textarea rows="4" placeholder="On the slab's Komp page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-kparse>Use pasted text</button></div></div>${body}`;
-  $('#k-cert').onchange=e=>{certSave(e.target.value.replace(/[^\dA-Za-z]/g,''));renderKomp()};
-  el.querySelectorAll('[data-kopen]').forEach(b=>b.onclick=()=>{const v=$('#k-cert').value.replace(/[^\dA-Za-z]/g,'');if(v!==certNow())certSave(v);kompOpen(!!b.dataset.kopen)});
+  $('#k-q').onchange=e=>{kompBaseSet(e.target.value.trim());renderKomp()};
+  el.querySelectorAll('[data-kopen]').forEach(b=>b.onclick=()=>kompOpen(!!b.dataset.kopen));
   el.querySelector('[data-kpaste]').onclick=()=>{const p=el.querySelector('.paste');p.hidden=!p.hidden};
   el.querySelector('[data-kparse]').onclick=()=>{const p=parseKomp(el.querySelector('textarea').value);if(!p.sales.length&&p.value==null){alert('Couldn\'t find sales in that text. Copy the whole slab page on Komp.');return}gotLive(key(),'komp',{...p,at:Date.now(),via:'paste'})}}
 let srcTab=null;
@@ -2111,15 +2052,15 @@ function srcStat(s){const d=live[s];if(!d)return 'Not read';
   if(s==='tcg'){const r=tcgRows(d).filter(x=>x.cc===cond);const m=median(r.map(x=>x.price));return m!=null?cond+' '+money(m):timeAgo(d.at)}
   const f=d.items?filterEbay(d.items).list:[];if(!f.length)return timeAgo(d.at);const pr=f.map(r=>r.price+(r.ship||0));
   return s==='ebaySold'?f.length+' · '+money(median(pr)):'from '+money(Math.min(...pr))}
-const srcKeys=()=>Object.keys(SRC).filter(s=>s==='komp'?psaG()||slabOther():!(psaG()&&s==='tcg'));
+const srcKeys=()=>Object.keys(SRC).filter(s=>(s==='komp')===!!psaG()); // slabs: Komp (it already includes eBay). Raw: TCGplayer and eBay
 function hintFor(s){const g=psaG();if(!g)return SRC[s].hint;
   return s==='ebaySold'?'PSA '+g+' slabs that actually sold on eBay. The search uses eBay\'s own Grade and Grader filters, so a PSA '+g+' slab still counts even if its title never says so. Other graders (BGS, CGC, TAG…), other grades, half grades, qualified grades (OC, ST…), signed slabs and raw "PSA ready" cards are left out, and the printing you picked (normal, holo, reverse) still has to match.'
     :'Cheapest PSA '+g+' Buy It Now listings right now for the printing you picked: the ceiling a buyer would pay.'}
 function renderTabs(){
-  if(!srcTab||(psaG()&&srcTab==='tcg')||!srcKeys().includes(srcTab))srcTab=(psaG()||jpTwin||card.custom)?'ebaySold':'tcg';
+  if(!srcTab||(psaG()&&srcTab==='tcg')||!srcKeys().includes(srcTab))srcTab=psaG()?'komp':jpTwin||card.custom?'ebaySold':'tcg';
   $('#stabs').innerHTML=srcKeys().map(s=>`<button class="stab ${s===srcTab?'on':''}" role="tab" aria-selected="${s===srcTab}" data-stab="${s}"><b>${SRC[s].title}</b><small class="${live[s]?'ok':''}">${esc(srcStat(s))}</small></button>`).join('');
   for(const s of Object.keys(SRC))$('#src-'+s).hidden=s!==srcTab;
-  {const n=srcKeys().length;$('#stabs').style.gridTemplateColumns=n===4?'repeat(2,1fr)':''}
+  
   $('#comps-helper').textContent=helperOn()?'Helper on ✓':'Helper not installed';
 }
 $('#stabs').addEventListener('click',e=>{const b=e.target.closest('[data-stab]');if(!b)return;srcTab=b.dataset.stab;renderTabs()});
@@ -2431,7 +2372,7 @@ let PINS=null;const pinsAll=()=>PINS||(PINS=ls.get('pins',{}));
 function isPinned(src,r){const a=pinsAll()[pinCard()]||[];return a.some(p=>p.pid===pinId(src,r))}
 function pinBtn(src,r){const on=isPinned(src,r);return `<button class="pin ${on?'on':''}" data-pin="${esc(src)}" data-row="${esc(JSON.stringify({title:r.title,price:r.price,ship:r.ship||0,date:r.date||'',img:r.img||'',url:r.url||'',cond:r.cond||''}))}" aria-label="${on?'Unpin':'Pin'} this sale">${on?'★':'☆'}</button>`}
 function togglePin(src,r){const a=pinsAll(),k=pinCard();const list=a[k]||[];const id=pinId(src,r);const i=list.findIndex(p=>p.pid===id);
-  if(i>=0)list.splice(i,1);else list.unshift({pid:id,src,...r,pinnedAt:Date.now(),printing:((prints[pIdx]||{}).label||'')+(psaG()?' · PSA '+psaG():'')});
+  if(i>=0)list.splice(i,1);else list.unshift({pid:id,src,...r,pinnedAt:Date.now(),printing:((prints[pIdx]||{}).label||'')+(psaG()?' · '+gradeName(psaG()):'')});
   if(list.length)a[k]=list;else delete a[k];PINS=a;ls.set('pins',a);renderPins();renderSources()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if(!b)return;e.preventDefault();togglePin(b.dataset.pin,JSON.parse(b.dataset.row))});
 const SRCNAME={ebaySold:'eBay sold',ebayList:'eBay listing',tcg:'TCGplayer sale'};
@@ -2797,20 +2738,20 @@ function renderMath(){
   if(!card){return}
   const p=prints[pIdx]||{};const parts=[];const notes=[];
   // TCG condition sales
-  const g=psaG(),cl=g?'PSA '+g:cond;
+  const g=psaG(),cl=g?gradeName(g):cond;
   const ts=!g&&live.tcg?tcgRows(live.tcg).filter(r=>r.cc===cond):[];
   if(ts.length){const pr=ts.map(r=>r.price);const md=median(pr),r3=mean(pr.slice(0,3));const v=pr.length>=3?(md+r3)/2:md;parts.push({src:'TCGplayer '+cond+' sales',v,w:Math.min(pr.length,5),n:pr.length,md,r3});
     if(pr.length>=3&&r3>=md*1.08&&pr.slice(0,3).every(x=>x>md))notes.push(['slp',`Lag flag: last 3 TCGplayer ${cond} sales average ${money(r3)}, ${Math.round((r3/md-1)*100)}% over the median ${money(md)}. Stickers based on the median are likely behind.`]);
     if(pr.length>=3&&r3<=md*.92&&pr.slice(0,3).every(x=>x<md))notes.push(['neg',`Falling: last 3 ${cond} sales average ${money(r3)}, ${Math.round((1-r3/md)*100)}% under the median. Stickers may be too high.`]);
   }
   // eBay sold
-  let eb=null;if(live.ebaySold&&live.ebaySold.items){let f=filterEbay(live.ebaySold.items).list;const nb=f.filter(r=>!r.bo||r.boReal);if(nb.length>=3)f=nb;const byDate=f.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));const pr=byDate.map(r=>r.price+(r.ship||0));
+  let eb=null;if(!g&&live.ebaySold&&live.ebaySold.items){let f=filterEbay(live.ebaySold.items).list;const nb=f.filter(r=>!r.bo||r.boReal);if(nb.length>=3)f=nb;const byDate=f.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));const pr=byDate.map(r=>r.price+(r.ship||0));
     if(pr.length){const md=median(pr),r3=mean(pr.slice(0,3));const v=pr.length>=3?(md+r3)/2:md;eb={md,r3,n:pr.length,min:Math.min(...pr),max:Math.max(...pr)};parts.push({src:g?'eBay sold (PSA '+g+')':'eBay sold (raw)',v,w:Math.min(pr.length,6)*1.2,n:pr.length,md,r3});
       if(pr.length>=3&&r3>=md*1.08)notes.push(['slp',`eBay trending up: last 3 sold average ${money(r3)} vs median ${money(md)}.`]);}}
-  // Komp's sales include eBay's, so they only stand in when eBay hasn't been read
-  if(!eb&&g&&live.komp&&(!live.komp.grade||live.komp.grade==='PSA '+g)){const x=kompStats(live.komp);if(x)parts.push({src:'Komp sales (PSA '+g+')',v:x.n>=3?(x.md+x.r3)/2:x.md,w:Math.min(x.n,6)*1.2,n:x.n,md:x.md,r3:x.r3})}
+  // slabs: Komp's sales (they include eBay's)
+  if(g&&live.komp&&(!live.komp.grade||live.komp.grade===gradeName(g))){const x=kompStats(live.komp);if(x)parts.push({src:'Komp sales ('+gradeName(g)+')',v:x.n>=3?(x.md+x.r3)/2:x.md,w:Math.min(x.n,6)*1.2,n:x.n,md:x.md,r3:x.r3})}
   // eBay listings low
-  let low=null;if(live.ebayList&&live.ebayList.items){const f=filterEbay(live.ebayList.items).list;if(f.length)low=Math.min(...f.map(r=>r.price+(r.ship||0)))}
+  let low=null;if(!g&&live.ebayList&&live.ebayList.items){const f=filterEbay(live.ebayList.items).list;if(f.length)low=Math.min(...f.map(r=>r.price+(r.ship||0)))}
   let mv=null,est=false;
   if(parts.length){const W=parts.reduce((a,b)=>a+b.w,0);mv=parts.reduce((a,b)=>a+b.v*b.w,0)/W}
   lastMV=mv;const el=$('#math');if(!el)return; // the Buy and flip math panel was removed; this only keeps the Profit log's expected value
@@ -2936,7 +2877,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.15.0',HELPER_NEWS='the Komp box no longer covers Komp\'s menu, and can copy the cert again';
+const HELPER_LATEST='1.16.0',HELPER_NEWS='Komp searches for your card and grade by itself';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
@@ -3283,8 +3224,8 @@ async function pfSearch(text){const p=pfParse(text);if(!p.q)return {p,secs:[],fa
   else{const c=await cards();addCards(c);await addSealed()}
   return {p,secs,failed}}
 let gradeBack=null; // the Raw / PSA choice from before a logged slab was opened; put back when you open another card
-function pfGrade(r){const m=/^PSA (10|[1-9])$/.exec(r.grade||'');const g=m?m[1]:r.kind==='slab'&&!r.grade?null:'raw';
-  if(gradeBack==null)gradeBack=grade;if(g!=null)grade=g;srcTab=psaG()?(srcTab==='tcg'?'ebaySold':srcTab):'tcg'}
+function pfGrade(r){const m=/^PSA (10|[1-9])$/.exec(r.grade||'');const g=m?m[1]:/^(CGC|BGS|TAG) \d+(\.\d)?$/.test(r.grade||'')?r.grade:'raw';
+  if(gradeBack==null)gradeBack=grade;if(g!=null)grade=g;srcTab=psaG()?'komp':'tcg'}
 function pfPickPrint(r,pid){let i=pid?prints.findIndex(p=>String(p.pid)===String(pid)&&(!r.print||!/reverse/i.test(r.print)||p.type==='reverse')):-1;const w=String(r.print||'');
   if(w&&!(r.ref&&r.ref.sp)){const j=prints.findIndex(p=>p.label===w);if(j>=0)i=j;else if(i<0||/reverse|holo|1st/i.test(w)){const first=/1st/i.test(w),ty=/reverse/i.test(w)?'reverse':/holo/i.test(w)?'holo':'';
     const k=prints.findIndex(p=>!p.special&&(!ty||p.type===ty)&&(p.stamps||[]).some(s=>/1st/i.test(s))===first);if(k>=0)i=k}}
@@ -3303,7 +3244,7 @@ async function pfOpen(r,old){
 // the card on screen, as a Profit Log entry
 function pfCurrent(){const p=prints[pIdx]||{},off=card.set&&card.set.cardCount&&card.set.cardCount.official,g=psaG(),lang=jpTwin?'ja':card.lang==='ja'?'ja':card.custom?'':plang;
   const e={kind:g?'slab':'card',label:String(card.lang==='ja'&&enName?enName:card.name).slice(0,80),set:(card.set&&card.set.name)||'',num:card.localId?card.localId+(off&&/^\d+$/.test(card.localId)?'/'+off:''):''};
-  if(lang)e.lang=lang;if(g)e.grade='PSA '+g;if(p.label&&!/^(Normal|Standard|As added|Details unavailable)$/i.test(p.label))e.print=p.label.replace(/^★\s*/,'');
+  if(lang)e.lang=lang;if(g)e.grade=gradeName(g);if(p.label&&!/^(Normal|Standard|As added|Details unavailable)$/i.test(p.label))e.print=p.label.replace(/^★\s*/,'');
   if(!card.custom){e.ref={t:'c',id:p.tj&&p.pid?'tj-'+p.pid:card.id,l:card.lang};if(card.gid)e.ref.g=String(card.gid);if(p.special&&!p.tj)e.ref.sp=p.special.label;
     e.era=pfEra(card.lang==='ja'?(card.tj?card.set.id.replace(/^tj.*/,''):card.id):card.id.slice(0,card.id.lastIndexOf('-')),e.set,card.set&&card.set.year);
     const u=(p.special||p.tj)&&p.pid?tcgImgUrls(p.pid)[0]:cardPics(card,false,p.pid).find(u=>/^https:/.test(u));if(u)e.img=u}
@@ -3321,7 +3262,7 @@ async function sRenderLog(){const el=$('#sp-log');if(!SEALED.prod){el.hidden=tru
     const sale={...pfSealed(pr,{}),id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),bought:paid,sold:'',status:'holding',boughtOn:todayStr()};if(q>1)sale.qty=q;
     const sh=CCSLOG.addSale(v==='__new'?null:v,'Card show',sale);sRenderLog().then(()=>msg('#sl-msg',sh?'Added to '+esc(sh.name)+'. Tap Save to GitHub in the Profit tab to keep it for good.':'Unlock the Profit tab first.',sh?'good':'bad'))}}
 if(window.CCSLOG)CCSLOG.onChange(()=>{if(SEALED.prod&&!$('#v-sealed').hidden&&!$('#sp-view').hidden)sRenderLog()});
-if(DEBUG)window.__ccs={parseKomp,parseSlabLabel,kompStats,openSlab,setScanKind,handleSlab,readSlabLabel,pfParse,pfSearch,pfOpen,pfCurrent,get grade(){return grade},tjFile,tjSpecies,tjCollapse,tjParse,tjOpen,tjFromDex,jaPromo,parseNum,titleNums,wantNumber,allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
+if(DEBUG)window.__ccs={parseKomp,kompStats,setGrade,pfParse,pfSearch,pfOpen,pfCurrent,get grade(){return grade},tjFile,tjSpecies,tjCollapse,tjParse,tjOpen,tjFromDex,jaPromo,parseNum,titleNums,wantNumber,allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,
   get prints(){return prints},get pIdx(){return pIdx},setPrint(i){pIdx=i;renderCard()},setCond(c){cond=c;renderSources();renderMath()},
   get live(){return live},renderMath,renderSources,renderMatches,mathText(){return $("#math").innerText},tabText(s){return $('#src-'+s).innerText}};
