@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.16.0
+// @version      1.17.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.16.0';
+  const VER = '1.17.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -456,6 +456,20 @@
         (i.type === 'search' || /^(searchbox|combobox)$/.test(i.getAttribute('role') || '') || /search|cert|card/i.test([i.placeholder, i.getAttribute('aria-label'), i.name, i.id].join(' '))));
       const findOpener = () => [...document.querySelectorAll('button, a, [role="button"], [role="tab"], [role="link"]')].find(b => seen(b) && /^search\b/i.test((b.getAttribute('aria-label') || b.innerText || '').trim()) && (b.innerText || '').length < 30);
       let busy = false, last = '';
+      // Komp's search box starts on "Cert #"; the switch beside it has to say Card before words work
+      const texts = re => [...document.querySelectorAll('body *')].filter(e => !el.contains(e) && !/^(SCRIPT|STYLE|OPTION)$/.test(e.tagName) && re.test((e.textContent || '').trim()) && ![...e.children].some(c => re.test((c.textContent || '').trim())) && e.getBoundingClientRect().width > 0);
+      const CERT = /^cert\s*(#|no\.?|number)?$/i, CARD = /^(by )?cards?( ?(name|search|#))?$/i;
+      async function cardMode() {
+        const sel = [...document.querySelectorAll('select')].find(x => seen(x) && [...x.options].some(o => CERT.test(o.text.trim())));
+        if (sel) { const o = [...sel.options].find(x => CARD.test(x.text.trim())); if (!o) return false; if (sel.value !== o.value) { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o.value); sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300); } return true; }
+        const box = findBox(); if (!box) return false; const near = e => { const a = e.getBoundingClientRect(), b = box.getBoundingClientRect(); return Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 30; };
+        const sw = texts(CERT).find(near); if (!sw) return true; // not on Cert: nothing to switch
+        const before = new Set(texts(CARD)); sw.click();
+        for (let i = 0; i < 12; i++) { await sleep(150);
+          if (!texts(CERT).some(near)) return true; // it simply flipped over
+          const opt = texts(CARD).find(e => !before.has(e)); if (opt) { opt.click(); await sleep(400); return !texts(CERT).some(near); } }
+        return false;
+      }
       const idle = t => { say(t); const canAlt = p.alt && last === p.copy && p.alt !== p.copy; go.dataset.do = canAlt ? 'alt' : last ? 'again' : 'copy'; go.textContent = canAlt ? 'Try without the grade' : last ? 'Search again' : 'Copy again'; };
       async function search(words) {
         if (busy) return; busy = true; say('Searching Komp for ' + words + '\u2026');
@@ -463,12 +477,17 @@
           let box = null, opened = false;
           for (let i = 0; i < 20 && !box; i++) { box = findBox(); if (!box && !opened && i > 3) { const o = findOpener(); if (o) { opened = true; o.click(); } } if (!box) await sleep(400); }
           if (!box) { idle('Paste ' + p.copy + ' into Komp\'s search, then open your card.'); return; }
-          box.focus(); const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          if (!(await cardMode())) { idle('Switch Cert # to Card beside Komp\'s search, then tap Search again.'); last = p.copy; go.dataset.do = 'again'; go.textContent = 'Search again'; return; }
+          box = findBox() || box; box.focus(); const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
           Object.getOwnPropertyDescriptor(proto, 'value').set.call(box, words);
           box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
           if (box.form && box.form.requestSubmit) box.form.requestSubmit();
           else for (const type of ['keydown', 'keypress', 'keyup']) box.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-          last = words; if (!onCard()) idle('Searched for ' + words + '. Tap your card, then Read.');
+          last = words; busy = false; if (onCard()) return;
+          idle('Searched for ' + words + '. Tap your card, then Read.');
+          // Komp found nothing with the grade in it: try once with just the card
+          if (words === p.copy && p.alt && p.alt !== p.copy) for (let i = 0; i < 10; i++) { await sleep(400); if (onCard() || busy || last !== words) return;
+            if (texts(/^(no (cards?|results?|matches|matching cards?)\b.{0,60}|nothing found.{0,60}|0 results)$/i).length) return search(p.alt); }
         } finally { busy = false; }
       }
       const mode = () => { const c = onCard(); if (c === was) return; was = c;
