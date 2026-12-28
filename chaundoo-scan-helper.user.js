@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.14.0
+// @version      1.15.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.14.0';
+  const VER = '1.15.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -279,7 +279,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', first: !!d.first, sealed: !!d.sealed, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), first: !!d.first, sealed: !!d.sealed, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -444,14 +444,20 @@
     (async () => {
       const p = await get('pending_komp', null); if (!p || Date.now() - p.at > PENDING_MAX) return; // your own Komp browsing is left alone
       const el = document.createElement('div');
-      el.style.cssText = 'position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:2147483647;background:#1b2540;color:#fff;font:600 14px/1.35 system-ui,-apple-system,sans-serif;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:270px;border:1px solid #3a4a78';
+      el.style.cssText = 'position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:2147483647;background:#1b2540;color:#fff;font:600 14px/1.35 system-ui,-apple-system,sans-serif;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:250px;border:1px solid #3a4a78';
       el.innerHTML = '<div data-s></div><div style="display:flex;gap:6px;margin-top:8px"><button data-go style="flex:1;border:0;border-radius:8px;padding:9px 10px;background:#e3a800;color:#1b1400;font:700 14px system-ui">Read this page</button><button data-x aria-label="Close" style="border:0;border-radius:8px;padding:9px 11px;background:#2c3a63;color:#fff;font:700 14px system-ui">\u00d7</button></div>';
       const say = t => { el.querySelector('[data-s]').textContent = t; }, go = el.querySelector('[data-go]');
       document.body.appendChild(el); el.querySelector('[data-x]').onclick = () => el.remove();
-      say('CCS: open ' + (p.label || 'your slab') + ', then tap Read.');
+      // on a slab's page the button reads it; anywhere else on Komp it copies the cert again for Komp's search
+      const onCard = () => location.pathname.startsWith('/card-results'); let was = null;
+      const mode = () => { const c = onCard(); if (c === was) return; was = c;
+        say(c ? 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.' : p.copy ? 'Paste ' + p.copy + ' into Komp\'s search, then open the slab.' : 'Search Komp for ' + (p.label || 'your slab') + ' and open it.');
+        go.textContent = c ? 'Read this page' : 'Copy again'; go.style.display = c || p.copy ? '' : 'none'; };
+      mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
       let sure = '';
       go.onclick = async () => {
+        if (!onCard()) { try { await navigator.clipboard.writeText(p.copy); go.textContent = 'Copied \u2713'; setTimeout(() => { if (!onCard()) go.textContent = 'Copy again'; }, 1500); } catch (e) { say('Type ' + p.copy + ' into Komp\'s search.'); } return; }
         let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end);
         if (from < 0) { say('Open the slab\'s sales page first (the one with Previous Sales), then tap Read.'); return; }
         t = t.slice(from); const stop = t.indexOf('Japanese Listings'); t = t.slice(0, stop > 0 ? Math.min(stop, 15000) : 15000);

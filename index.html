@@ -740,13 +740,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.14.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.14.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.14.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.15.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2083,9 +2083,9 @@ function parseKomp(t,links){
   return out}
 // pending, unverified and relisted sales may not be real money, so they're shown but not counted
 function kompStats(d){const c=(d.sales||[]).filter(r=>!r.flag),p=c.map(r=>r.price);if(!p.length)return null;const a=p.slice(0,5),b=p.slice(5,10);return {n:p.length,md:median(p),lo:Math.min(...p),hi:Math.max(...p),r3:mean(p.slice(0,3)),trend:a.length===5&&b.length>=4?(median(a)/median(b)-1)*100:null}}
-function kompOpen(saved){const c=certNow(),u=saved&&kompSaved()||'https://app.komptcg.com/',txt=c||[enName||card.name,(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0],wantGrade()].filter(Boolean).join(' ');
+function kompOpen(saved){const c=certNow(),u=saved&&kompSaved()||'https://app.komptcg.com/scan',txt=c||[enName||card.name,(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0],wantGrade()].filter(Boolean).join(' ');
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
-  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,label:card.name+' '+(wantGrade()||''),grade:wantGrade(),num:(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0]},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,label:card.name+' '+(wantGrade()||''),grade:wantGrade(),num:(($('#c-num').value.trim()||card.localId||'')+'').split('/')[0]},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
 function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),c=certNow(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.14.0');
   let body='';
@@ -2936,7 +2936,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.14.0',HELPER_NEWS='a Read button on Komp for slab sales';
+const HELPER_LATEST='1.15.0',HELPER_NEWS='the Komp box no longer covers Komp\'s menu, and can copy the cert again';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
