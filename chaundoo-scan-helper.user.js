@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.18.0
+// @version      1.19.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.18.0';
+  const VER = '1.19.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -502,23 +502,45 @@
       const JUNK = /\b(HOLO(GRAPHIC|FOIL)?|REV(ERSE)?|FOIL|1ST|EDITION|FULL|ART|FA|SPECIAL|ILLUSTRATION|RARE|SECRET|UNLIMITED|SHADOWLESS|POKEMON|GOLD|STAR)\b/g;
       const words = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\u2018\u2019']S\b/g, 'S').replace(/[^A-Z0-9]+/g, ' ').replace(JUNK, ' ').split(' ').filter(Boolean);
       const KIND = new Set(['EX', 'GX', 'V', 'VMAX', 'VSTAR', 'BREAK', 'PRIME', 'LEGEND', 'MEGA', 'M', 'DARK', 'LIGHT', 'SHINING', 'RADIANT', 'LV', 'X', 'SP', 'G', 'GL', 'C']);
+      // versions that are a different card to a buyer: a result naming one you don't have is never picked for you
+      const VARIANT = /\b(STAFF|PRE-?RELEASE|STAMP(ED)?|COSMOS|CRACKED ICE|ERROR|MISCUT|JUMBO|LEAGUE|CHAMPIONSHIPS?|WORLDS?|BUILD-A-BEAR|WINNER|MASTER ?BALL|POKE ?BALL|TOYS ?R ?US|E-?LEAGUE)\b/g;
+      const TONGUE = [['ja', /\b(JAPANESE|JPN)\b/], ['de', /\b(GERMAN|DEUTSCH)\b/], ['fr', /\b(FRENCH|FRANCAIS)\b/], ['it', /\bITALIAN\b/], ['es', /\bSPANISH\b/], ['pt', /\bPORTUGUESE\b/], ['ko', /\bKOREAN\b/], ['zh', /\b(CHINESE|S-?CHN|T-?CHN)\b/], ['nl', /\bDUTCH\b/], ['pl', /\bPOLISH\b/], ['ru', /\bRUSSIAN\b/], ['th', /\bTHAI\b/], ['id', /\bINDONESIAN\b/]];
+      const salesOf = t => { const m = (t.e.textContent || '').match(/([\d.,]+)\s*(k?)\s*sales?/i); return m ? parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1) : 0; };
       function judge(t, w) {
         const all = (t.r.innerText || t.r.textContent || '').toUpperCase(), lines = all.split('\n').map(x => x.trim()).filter(Boolean);
         const no = ((t.e.textContent || '').match(/#\s*([A-Z0-9][A-Z0-9\/-]*)/i) || [])[1] || ''; if (plain(no) !== plain(w.num)) return null;
-        const info = lines.filter(x => !/^(PSA|BGS|CGC|TAG|SGC)\s*[\d.]+/.test(x) && !/^(JP|JPN|K\. ?VALUE.*|\$.*|#.*)$/.test(x));
+        // the badge on the picture: another grading company is another market, so it's out however well the card matches
+        const gb = lines.map(x => x.match(/^(PSA|BGS|CGC|TAG|SGC|ACE)\s*(\d+(?:\.5)?)\b/)).find(Boolean), gw = String(p.grade || '').toUpperCase().match(/^([A-Z]+)\s*(\d+(?:\.5)?)/);
+        if (gb && gw && gb[1] !== gw[1]) return null; const offGrade = !!(gb && gw && gb[2] !== gw[2]);
+        const info = lines.filter(x => !/^(PSA|BGS|CGC|TAG|SGC|ACE)\s*[\d.]+/.test(x) && !/^(JP|JPN|K\. ?VALUE.*|\$.*|#.*)$/.test(x));
         const set = info.find(x => /^(19|20)\d\d\b/.test(x)) || '', name = info.find(x => x !== set) || '';
-        const mine = words(w.name), his = words(name), miss = mine.filter(x => !his.includes(x)), more = his.filter(x => !mine.includes(x));
+        const mine = words(w.name), his = words(name), miss = mine.filter(x => !his.includes(x)), setWords = new Set([...words(set), ...words(w.set), 'DELTA', 'SPECIES', 'R'].filter(x => !KIND.has(x))),
+          more = his.filter(x => !mine.includes(x) && !setWords.has(x)); // Komp often repeats the set in the name
         let sc = 0, clash = false; if (miss.length) { if (miss.length === mine.length) return null; clash = true; sc -= 3; } else sc += 3;
         if (more.length) { sc -= 1; if (more.some(x => KIND.has(x)) || more.length > 1 || /&/.test(name) !== /&/.test(w.name)) { clash = true; sc -= 2; } }
-        const ja = lines.some(x => /^(JP|JPN)$/.test(x)) || /JAPANESE|\bJPN\b/.test(set); if (ja !== (w.lang === 'ja')) { clash = true; sc -= 5; }
-        const yr = +(set.match(/^\d{4}/) || [0])[0]; let backed = false;
+        const about = name + ' ' + set, tongue = lines.some(x => /^(JP|JPN)$/.test(x)) ? 'ja' : (TONGUE.find(x => x[1].test(about)) || ['en'])[0]; if (tongue !== (w.lang || 'en')) { clash = true; sc -= 5; }
+        const tag = String(w.tag || '').toUpperCase(), odd = (about.match(VARIANT) || []).filter(x => !tag.includes(x) && !words(w.set).includes(x)); if (odd.length) { clash = true; sc -= 3; }
+        if (w.special && !words(tag).some(x => x.length > 3 && about.includes(x))) { clash = true; sc -= 2; } // you have a stamped one, this doesn't say it is
+        const yr = +(set.match(/^\d{4}/) || [0])[0]; let backed = false, setHit = false;
         if (yr && w.lo) { if (yr >= w.lo && yr <= w.hi) { sc += 2; backed = true; } else { sc -= 3; clash = true; } }
-        const sw = words(w.set).filter(x => x.length > 2 && !/^(THE|AND|PROMOS?|BLACK|BASE|SET)$/.test(x)); if (sw.length && sw.every(x => set.includes(x))) { sc += 3; backed = true; }
-        const rev = /\bREV/.test(name + ' ' + set), first = /1ST ED/.test(all); if (rev !== !!w.rev) sc -= 2; if (first !== !!w.first) sc -= 2;
-        return { t, sc, sure: !clash && backed && /^(en|ja)$/.test(w.lang) && rev === !!w.rev && first === !!w.first, id: [name, set, plain(no)].join('|'), label: name + ' #' + no };
+        const sw = words(w.set).filter(x => x.length > 2 && !/^(THE|AND|PROMOS?|BLACK|BASE|SET)$/.test(x)); if (sw.length && sw.every(x => set.includes(x))) { sc += 3; backed = setHit = true; }
+        const rev = /\bREV/.test(name + ' ' + set), first = /1ST ED/.test(all); if (rev !== !!w.rev) sc -= 6; if (first !== !!w.first) sc -= 6;
+        // Komp lists the same card more than once: the real entry has the sales, the copies have one or two
+        const sales = salesOf(t); sc += sales >= 25 ? 2 : sales >= 5 ? 1 : sales <= 2 ? -1 : 0; if (offGrade) sc -= 1;
+        return { t, sc, sales, setHit, offGrade, ver: [rev, first, tongue, odd.join()].join('|'), sure: !clash && backed && !(offGrade && last === p.copy) && rev === !!w.rev && first === !!w.first, id: [name, set, plain(no), gb ? gb[0] : ''].join('|'), label: name + ' #' + no };
       }
-      let picked = '', chosen = '';
+      let picked = '', chosen = '', regrade = false, landed = 0;
       const mark = (c, on) => { c.t.r.style.outline = on ? '3px solid #e3a800' : ''; c.t.r.style.outlineOffset = on ? '-3px' : ''; };
+      // fades the copies and the cards that can't be yours. They still work if you tap them
+      let faded = [];
+      const unfade = () => { faded.forEach(e => { e.style.opacity = ''; }); faded = []; };
+      function fade() {
+        unfade(); const w = p.want; if (!w || !w.num || !last || onCard()) return; const b = findBox(); if (b && b.value.trim() !== last) return; // you searched something else
+        const J = tiles().map(t => ({ t, j: judge(t, w) })), good = J.filter(x => x.j && x.j.sc >= 4); if (!good.length) return;
+        for (const { t, j } of J) if (!j || j.sc < 0 || (j.sales <= 2 && good.some(g => g.j !== j && g.j.ver === j.ver && g.j.sales >= 10 * Math.max(1, j.sales)))) { t.r.style.opacity = '.3'; faded.push(t.r); }
+      }
+      // clear winner: well ahead, or the same card listed twice and this is the entry with nearly all the sales
+      const clear = best => best.length && best[0].sure && best.slice(1).every(x => best[0].sc - x.sc >= 2 || (best[0].setHit && x.setHit && x.sure && best[0].sales >= 5 * Math.max(1, x.sales)));
       async function pick() {
         const w = p.want; if (!w || !w.num || picked === last) return idle('Searched for ' + last + '. Tap your card, then Read.');
         picked = last; // once per search: if you come back to the list, it won't jump in again
@@ -526,8 +548,8 @@
         for (let step = 0; step < 9; step++) {
           if (onCard()) return; const T = tiles(); if (!T.length) break; found = new Map();
           for (const t of T) { const j = judge(t, w); if (j && (!found.has(j.id) || found.get(j.id).sc < j.sc)) found.set(j.id, j); }
-          const best = [...found.values()].sort((a, b) => b.sc - a.sc);
-          if (best.length && best[0].sure && (!best[1] || best[0].sc - best[1].sc >= 2)) { const b = best[0]; chosen = b.label; mark(b, true); b.t.r.scrollIntoView({ block: 'center' }); say('Found ' + b.label + '. Opening it\u2026'); await sleep(500); b.t.e.click();
+          const best = [...found.values()].sort((a, b) => b.sc - a.sc || b.sales - a.sales);
+          if (clear(best)) { const b = best[0]; chosen = b.label; regrade = b.offGrade; mark(b, true); b.t.r.scrollIntoView({ block: 'center' }); say('Found ' + b.label + '. Opening it\u2026'); await sleep(500); b.t.e.click();
             for (let i = 0; i < 15 && !onCard(); i++) await sleep(200); if (!onCard()) { busy = false; idle('Found it: ' + b.label + ' (outlined). Tap it, then Read.'); } return; }
           if (best.length && best[0].sc >= 2 && (!near || best[0].sc > near.sc)) near = { sc: best[0].sc, y: box ? box.scrollTop : 0, step };
           if (near && step - near.step >= 3) break;
@@ -537,14 +559,18 @@
         }
         if (onCard()) return;
         if (near) { if (box) { box.scrollTop = near.y; await sleep(700); }
-          const best = tiles().map(t => judge(t, w)).filter(Boolean).sort((a, b) => b.sc - a.sc), good = best.filter(x => x.sc >= 2 && x.sc >= best[0].sc - 1);
+          const best = tiles().map(t => judge(t, w)).filter(Boolean).sort((a, b) => b.sc - a.sc || b.sales - a.sales), good = best.filter(x => x.sc >= 2 && x.sc >= best[0].sc - 1);
           if (good.length) { good.forEach(x => mark(x, true)); good[0].t.r.scrollIntoView({ block: 'center' }); busy = false; idle((good.length === 1 ? 'This looks closest (outlined)' : good.length + ' could be yours (outlined)') + '. Tap the right one, then Read.'); return; } }
         if (box) box.scrollTop = 0; busy = false; idle('Couldn\'t spot #' + w.num + ' in these results. Tap your card if you see it.');
       }
       // sit low on pages without Komp's bottom menu, above the menu where there is one
       const place = () => { const m = [...document.querySelectorAll('a, button, div, span')].some(e => !e.childElementCount && e.textContent === 'Analytics' && e.getBoundingClientRect().top > innerHeight * .75); el.style.bottom = 'calc(env(safe-area-inset-bottom,0px) + ' + (m ? 96 : 12) + 'px)'; };
-      const mode = () => { place(); const c = onCard(); if (c === was) return; was = c;
-        if (c) { say(chosen ? 'CCS picked ' + chosen + '. Right card? Tap Read.' : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
+      let ticks = 0;
+      const mode = () => { place(); const c = onCard(); 
+        if (c && last && landed && Date.now() - landed > 2500) { landed = 0; if (/No Recent Sales/i.test(document.body.innerText || '')) say('No sales on this one. Go back and tap another copy of your card.'); }
+        if (!c && last && !busy && ++ticks % 3 === 0) fade(); // Komp redraws its list as you scroll
+        if (c === was) return; was = c; unfade(); landed = c ? Date.now() : 0;
+        if (c) { say(chosen ? 'CCS picked ' + chosen + (regrade ? '. Change Grade to ' + p.grade + ', then tap Read.' : '. Right card? Tap Read.') : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; regrade = false; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
       mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
       if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');

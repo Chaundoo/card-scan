@@ -730,13 +730,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.18.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.19.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.18.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.19.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.18.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.19.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2026,12 +2026,12 @@ function parseKomp(t,links){
 function kompStats(d){const c=(d.sales||[]).filter(r=>!r.flag),p=c.map(r=>r.price);if(!p.length)return null;const a=p.slice(0,5),b=p.slice(5,10);return {n:p.length,md:median(p),lo:Math.min(...p),hi:Math.max(...p),r3:mean(p.slice(0,3)),trend:a.length===5&&b.length>=4?(median(a)/median(b)-1)*100:null}}
 // what the helper compares Komp's results with
 function kompWant(){const p=prints[pIdx]||{},y=yearWindow(),en=String(enName||card.name).replace(/[δ★☆]/g,' ').trim();
-  return {name:en,num:kompNum(),set:(card.set&&card.set.name)||'',lang:jpTwin||card.lang==='ja'?'ja':plang||'en',lo:y?y.lo:0,hi:y?y.hi:0,rev:p.type==='reverse',first:/1st/i.test((p.label||'')+(p.stamps||[]).join(' '))}}
+  return {name:en,num:kompNum(),set:(card.set&&card.set.name)||'',lang:jpTwin||card.lang==='ja'?'ja':plang||'en',lo:y?y.lo:0,hi:y?y.hi:0,rev:p.type==='reverse',special:p.type==='special',tag:[p.special&&p.special.label,...(p.stamps||[])].filter(Boolean).join(' '),first:/1st/i.test((p.label||'')+(p.stamps||[]).join(' '))}}
 function kompOpen(saved){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+wantGrade();
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
   if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,want:saved?null:kompWant(),label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
-function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.18.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
+function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.19.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
   if(!g){el.innerHTML='';return}
   let body='';
   if(!d)body=`<p class="note">Komp opens, searches and picks this card for you. Check it\'s the right one, tap <b>Read this page</b>, and come back.</p>`;
@@ -2044,7 +2044,7 @@ function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompS
      <p class="note">Read from the Komp page you opened.${bad?' Pending, unverified and relisted sales aren\'t counted.':''} For more sales, tap Komp's Show 10 more before you read.</p>`}
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-kopen="${sv?1:''}">${sv?'Open this '+esc(g)+' on Komp':'Search Komp for '+esc(g)}</button>${sv?'<button class="btn" data-kopen="">Search again</button>':''}<button class="btn" data-kpaste>Paste</button><span class="when">${d?'Read '+timeAgo(d.at)+' · kept on this phone for 24 hours':'Opens Komp in front. Nothing is read until you tap Read there.'}</span></div>
    <details style="margin-bottom:8px"><summary class="sub">Searches: ${esc(kompBase())} ${esc(g)}</summary><label class="field" style="margin-top:6px"><span>Card words (the grade is added for you)</span><input id="k-q" autocomplete="off" value="${esc(kompBase())}"></label></details>
-   ${old?'<p class="msg bad" style="margin:0 0 8px">Update the helper to 1.18.0 (Helper button at the top) so Komp searches and picks your card by itself. Until then, paste the words into Komp\'s search: they\'re copied for you.</p>':''}
+   ${old?'<p class="msg bad" style="margin:0 0 8px">Update the helper to 1.19.0 (Helper button at the top) so Komp skips duplicate cards and slabs from other graders.</p>':''}
    <div class="paste" hidden><textarea rows="4" placeholder="On the slab's Komp page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-kparse>Use pasted text</button></div></div>${body}`;
   $('#k-q').onchange=e=>{kompBaseSet(e.target.value.trim());renderKomp()};
   el.querySelectorAll('[data-kopen]').forEach(b=>b.onclick=()=>kompOpen(!!b.dataset.kopen));
@@ -2881,7 +2881,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.18.0',HELPER_NEWS='Komp opens the right card from the results by itself';
+const HELPER_LATEST='1.19.0',HELPER_NEWS='Komp skips duplicate cards, other graders and other languages';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
