@@ -723,18 +723,18 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     <div class="panel">
       <h2>Live comps helper</h2>
       <div id="helper-status"></div>
-      <p>This site can't read TCGplayer or eBay pages by itself; browsers block that. The free helper script fills that gap. When you tap <b>Read</b>, the helper gets the sales and listings in the background and shows them here. If a site turns that away, the page opens in its own tab and the helper reads it there. Nothing goes to a server and nothing is saved on this site.</p>
+      <p>This site can't read TCGplayer or eBay pages by itself; browsers block that. The free helper script fills that gap. When you tap <b>Read</b>, the helper gets the sales and listings and shows them here while you stay on this page. eBay opens in a tab behind this one and closes by itself. If a site turns that away, open the page in front and the helper reads it there. Nothing goes to a server and nothing is saved on this site.</p>
       <h3 style="font-size:16px;margin-top:12px">iPhone (Safari)</h3>
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.12.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.13.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.12.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.13.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.12.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.13.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2042,19 +2042,23 @@ let fastWait=null;
    6 hours if it keeps happening. Finishing a read in the tab once clears a first refusal. */
 const ebOn=()=>!!document.documentElement.dataset.ccsEbay;
 const ebOff=()=>ls.get('ebOff',{n:0,until:0}),ebPaused=()=>ebOff().until>Date.now();
+const ebTab=()=>document.documentElement.dataset.ccsEbay==='tab';
 const EBWAIT=new Map(),ebBusy=(k,s)=>EBWAIT.has(k+'|'+s);
 const EBNAME={ebaySold:'eBay sold',ebayList:'eBay listings'};
 function ebStart(k,s,url,redraw){const id=k+'|'+s,at=Date.now();EBWAIT.set(id,at);redraw();
   window.postMessage({ccs:'fastEbay',key:k,source:s,url},location.origin);
-  setTimeout(()=>{if(EBWAIT.get(id)===at)ebFail({key:k,source:s,error:'timeout'})},45e3)}
+  setTimeout(()=>{if(EBWAIT.get(id)===at)ebFail({key:k,source:s,error:'timeout'})},90e3)}
 function ebFail(d){const {key:k,source:s,error:why}=d;if(!EBWAIT.delete(k+'|'+s))return;
   if(why==='check'||why==='error'){const n=ebOff().n+1;ls.set('ebOff',{n,until:Date.now()+(n>1?6*36e5:15*6e4)})}
   const sealed=String(k).startsWith('sealed:');if(sealed?k!==sKey():k!==key())return;
   if(sealed)sRenderSrc(s);else renderSource(s);
-  const el=$((sealed?'#sp-src-':'#src-')+s);if(!el)return;const n=document.createElement('div');n.className=why==='empty'?'msg info':'msg bad';n.style.margin='8px 0';
+  const el=$((sealed?'#sp-src-':'#src-')+s);if(!el)return;const n=document.createElement('div');n.className=why==='empty'||why==='slow'?'msg info':'msg bad';n.style.margin='8px 0';
   n.innerHTML=(why==='check'?'<b>eBay wants to check you\'re human.</b> Open it, finish the check, and the helper reads the page there and sends it back.'
     :why==='empty'?'eBay found nothing for this search. Open it to look around, or edit the eBay search words below.'
     :why==='timeout'||why==='network'?'eBay didn\'t answer. Check your signal and tap Read again, or open the page.'
+    :why==='slow'?'<b>The eBay tab hasn\'t answered yet.</b> Safari may be waiting for you to look at it, or eBay may want a human check. Switch to it, or open it in front:'
+    :why==='notab'?'Safari didn\'t open the tab behind this one. Open it in front instead:'
+    :why==='error'?'<b>eBay is refusing pages right now.</b> Give it a while before you try again. If it\'s urgent, open it yourself:'
     :'eBay didn\'t give a normal page ('+esc(why)+').')+' <button class="btn sm dark" data-ebopen="'+s+'" style="margin-top:6px">Open '+EBNAME[s]+' in a new tab</button>';
   el.querySelector('.readbar').after(n)}
 function ebDone(k,s,payload){EBWAIT.delete(k+'|'+s);if(!/^ebay/.test(s)||payload.via!=='helper')return;const o=ebOff();if(!o.n)return;
@@ -2062,7 +2066,7 @@ function ebDone(k,s,payload){EBWAIT.delete(k+'|'+s);if(!/^ebay/.test(s)||payload
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='ebayFail')ebFail(d)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ebopen]');if(b){const s=b.dataset.ebopen;b.closest('#v-sealed')?sRead(s,true):readSource(s,links()[s],true);return}
   if(e.target.closest('[data-ebretry]')){ls.set('ebOff',{n:0,until:0});if(card)renderSources();if(SEALED.prod)sRenderAll()}});
-const ebHint=()=>ebPaused()?'eBay turned away the last background read, so for now Read opens it in a new tab. <button class="lnk" data-ebretry>Try the background again</button>':'Reads in the background, you stay here.';
+const ebHint=()=>ebPaused()?'eBay turned away the last background read, so for now Read opens eBay in front. <button class="lnk" data-ebretry>Try the background again</button>':ebTab()?'Opens eBay in a tab behind this one, reads it, then closes it. You stay here.':'Reads in the background, you stay here.';
 function readSource(s,url,forceTab){
   const p=prints[pIdx]||{};
   if(s!=='tcg'&&!forceTab&&ebOn()&&!ebPaused()){const k=key();if(!ebBusy(k,s))ebStart(k,s,url,()=>renderSource(s));return}
@@ -2236,7 +2240,7 @@ function swRender(at){const L=swSorted();SW.sorted=L;SW.cur=at||0;SW.f=swF(swD()
   swAhead()}
 // the sale on screen and the next 3: pictures preloaded; listing photos asked for the next 2
 // extra photos need the listing's page, and many page loads in a row is what makes eBay ask for a human check: so only the sale you stop on
-function swAhead(){for(const k of [0,1,2,-1])swPrep(SW.cur+k,true);clearTimeout(SW.linger);SW.linger=setTimeout(()=>{if(!$('#sw').hidden)swPrep(SW.cur)},400)}
+function swAhead(){for(const k of [0,1,2,-1])swPrep(SW.cur+k,true);clearTimeout(SW.linger);SW.linger=setTimeout(()=>{if(!$('#sw').hidden)swPrep(SW.cur)},800)}
 const SWMSG={refused:'eBay won\'t load this sale\'s photos in the background. Tap Open on eBay to get them, then Next sale there for the rest.',check:'eBay wants a human check for more photos. Tap Open on eBay: they show up here when you come back.',blocked:'eBay won\'t load more photos in the background right now. Tap Open on eBay to get them, then Next sale there for the rest.'};
 // back from eBay: ask again for the sale on screen (photos the helper read there come back at once)
 function swBack(){if(document.hidden||$('#sw').hidden||!SW.sorted||!(SW.err||SW.opened))return;const u=SW.opened;SW.err='';SW.opened='';if(u){SW.asked.clear();for(const[k,v]of[...SW.photos])if(!(v||[]).length)SW.photos.delete(k);if(SW.moved)SW.moved.delete(u)}
@@ -2812,7 +2816,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.12.0',HELPER_NEWS='a Next sale button on eBay collects slideshow photos one after another';
+const HELPER_LATEST='1.13.0',HELPER_NEWS='eBay opens in a tab behind this one, like normal browsing, and closes when read';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
