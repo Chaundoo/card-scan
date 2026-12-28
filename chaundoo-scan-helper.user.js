@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.17.0
+// @version      1.18.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.17.0';
+  const VER = '1.18.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -279,7 +279,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -483,15 +483,68 @@
           box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
           if (box.form && box.form.requestSubmit) box.form.requestSubmit();
           else for (const type of ['keydown', 'keypress', 'keyup']) box.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-          last = words; busy = false; if (onCard()) return;
-          idle('Searched for ' + words + '. Tap your card, then Read.');
-          // Komp found nothing with the grade in it: try once with just the card
-          if (words === p.copy && p.alt && p.alt !== p.copy) for (let i = 0; i < 10; i++) { await sleep(400); if (onCard() || busy || last !== words) return;
-            if (texts(/^(no (cards?|results?|matches|matching cards?)\b.{0,60}|nothing found.{0,60}|0 results)$/i).length) return search(p.alt); }
+          last = words; if (onCard()) return;
+          say('Looking for your card in the results\u2026');
+          for (let i = 0; i < 16; i++) { await sleep(400); if (onCard()) return; if (tiles().length) break;
+            // Komp found nothing with the grade in it: try once with just the card
+            if (words === p.copy && p.alt && p.alt !== p.copy && texts(/^(no (cards?|results?|matches|matching cards?)\b.{0,60}|nothing found.{0,60}|0 results)$/i).length) { busy = false; return search(p.alt); } }
+          await sleep(500); await pick();
         } finally { busy = false; }
       }
-      const mode = () => { const c = onCard(); if (c === was) return; was = c;
-        if (c) { say('CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
+      /* ---------- which result is your card? Compares what each result says (name, number, year and set, language) with the card you had open ---------- */
+      const LINE = /#\s*[A-Z0-9][A-Z0-9\/-]*\s*[\u00b7\u2022]\s*[\d.,]+\s*k?\s*sales?/gi;
+      function tiles() {
+        const out = []; for (const e of document.querySelectorAll('body *')) { if (e.childElementCount > 3 || el.contains(e)) continue; const t = e.textContent || ''; if (t.length > 50 || t.trim().search(LINE) !== 0) continue;
+          if ([...e.children].some(c => (c.textContent || '').trim().search(LINE) === 0)) continue;
+          let r = e; while (r.parentElement && r.parentElement !== document.body && ((r.parentElement.textContent || '').match(LINE) || []).length === 1 && !r.parentElement.querySelector('input') && r.parentElement.getBoundingClientRect().height < 700) r = r.parentElement;
+          out.push({ e, r }); }
+        return out; }
+      const JUNK = /\b(HOLO(GRAPHIC|FOIL)?|REV(ERSE)?|FOIL|1ST|EDITION|FULL|ART|FA|SPECIAL|ILLUSTRATION|RARE|SECRET|UNLIMITED|SHADOWLESS|POKEMON|GOLD|STAR)\b/g;
+      const words = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\u2018\u2019']S\b/g, 'S').replace(/[^A-Z0-9]+/g, ' ').replace(JUNK, ' ').split(' ').filter(Boolean);
+      const KIND = new Set(['EX', 'GX', 'V', 'VMAX', 'VSTAR', 'BREAK', 'PRIME', 'LEGEND', 'MEGA', 'M', 'DARK', 'LIGHT', 'SHINING', 'RADIANT', 'LV', 'X', 'SP', 'G', 'GL', 'C']);
+      function judge(t, w) {
+        const all = (t.r.innerText || t.r.textContent || '').toUpperCase(), lines = all.split('\n').map(x => x.trim()).filter(Boolean);
+        const no = ((t.e.textContent || '').match(/#\s*([A-Z0-9][A-Z0-9\/-]*)/i) || [])[1] || ''; if (plain(no) !== plain(w.num)) return null;
+        const info = lines.filter(x => !/^(PSA|BGS|CGC|TAG|SGC)\s*[\d.]+/.test(x) && !/^(JP|JPN|K\. ?VALUE.*|\$.*|#.*)$/.test(x));
+        const set = info.find(x => /^(19|20)\d\d\b/.test(x)) || '', name = info.find(x => x !== set) || '';
+        const mine = words(w.name), his = words(name), miss = mine.filter(x => !his.includes(x)), more = his.filter(x => !mine.includes(x));
+        let sc = 0, clash = false; if (miss.length) { if (miss.length === mine.length) return null; clash = true; sc -= 3; } else sc += 3;
+        if (more.length) { sc -= 1; if (more.some(x => KIND.has(x)) || more.length > 1 || /&/.test(name) !== /&/.test(w.name)) { clash = true; sc -= 2; } }
+        const ja = lines.some(x => /^(JP|JPN)$/.test(x)) || /JAPANESE|\bJPN\b/.test(set); if (ja !== (w.lang === 'ja')) { clash = true; sc -= 5; }
+        const yr = +(set.match(/^\d{4}/) || [0])[0]; let backed = false;
+        if (yr && w.lo) { if (yr >= w.lo && yr <= w.hi) { sc += 2; backed = true; } else { sc -= 3; clash = true; } }
+        const sw = words(w.set).filter(x => x.length > 2 && !/^(THE|AND|PROMOS?|BLACK|BASE|SET)$/.test(x)); if (sw.length && sw.every(x => set.includes(x))) { sc += 3; backed = true; }
+        const rev = /\bREV/.test(name + ' ' + set), first = /1ST ED/.test(all); if (rev !== !!w.rev) sc -= 2; if (first !== !!w.first) sc -= 2;
+        return { t, sc, sure: !clash && backed && /^(en|ja)$/.test(w.lang) && rev === !!w.rev && first === !!w.first, id: [name, set, plain(no)].join('|'), label: name + ' #' + no };
+      }
+      let picked = '', chosen = '';
+      const mark = (c, on) => { c.t.r.style.outline = on ? '3px solid #e3a800' : ''; c.t.r.style.outlineOffset = on ? '-3px' : ''; };
+      async function pick() {
+        const w = p.want; if (!w || !w.num || picked === last) return idle('Searched for ' + last + '. Tap your card, then Read.');
+        picked = last; // once per search: if you come back to the list, it won't jump in again
+        let box = null, found = new Map(), near = null; // near: the closest so far, in case the exact one never shows up
+        for (let step = 0; step < 9; step++) {
+          if (onCard()) return; const T = tiles(); if (!T.length) break; found = new Map();
+          for (const t of T) { const j = judge(t, w); if (j && (!found.has(j.id) || found.get(j.id).sc < j.sc)) found.set(j.id, j); }
+          const best = [...found.values()].sort((a, b) => b.sc - a.sc);
+          if (best.length && best[0].sure && (!best[1] || best[0].sc - best[1].sc >= 2)) { const b = best[0]; chosen = b.label; mark(b, true); b.t.r.scrollIntoView({ block: 'center' }); say('Found ' + b.label + '. Opening it\u2026'); await sleep(500); b.t.e.click();
+            for (let i = 0; i < 15 && !onCard(); i++) await sleep(200); if (!onCard()) { busy = false; idle('Found it: ' + b.label + ' (outlined). Tap it, then Read.'); } return; }
+          if (best.length && best[0].sc >= 2 && (!near || best[0].sc > near.sc)) near = { sc: best[0].sc, y: box ? box.scrollTop : 0, step };
+          if (near && step - near.step >= 3) break;
+          // not on screen yet: scroll the list down a bit, like you would
+          if (!box) { box = T[0].r.parentElement; while (box && !(box.scrollHeight > box.clientHeight + 60 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement; box = box || document.scrollingElement; }
+          say('Looking for #' + w.num + ' further down\u2026'); const y = box.scrollTop; box.scrollTop = y + Math.max(300, box.clientHeight * .85); await sleep(800); if (box.scrollTop <= y + 5) { await sleep(700); box.scrollTop = y + box.clientHeight; await sleep(400); if (box.scrollTop <= y + 5) break; }
+        }
+        if (onCard()) return;
+        if (near) { if (box) { box.scrollTop = near.y; await sleep(700); }
+          const best = tiles().map(t => judge(t, w)).filter(Boolean).sort((a, b) => b.sc - a.sc), good = best.filter(x => x.sc >= 2 && x.sc >= best[0].sc - 1);
+          if (good.length) { good.forEach(x => mark(x, true)); good[0].t.r.scrollIntoView({ block: 'center' }); busy = false; idle((good.length === 1 ? 'This looks closest (outlined)' : good.length + ' could be yours (outlined)') + '. Tap the right one, then Read.'); return; } }
+        if (box) box.scrollTop = 0; busy = false; idle('Couldn\'t spot #' + w.num + ' in these results. Tap your card if you see it.');
+      }
+      // sit low on pages without Komp's bottom menu, above the menu where there is one
+      const place = () => { const m = [...document.querySelectorAll('a, button, div, span')].some(e => !e.childElementCount && e.textContent === 'Analytics' && e.getBoundingClientRect().top > innerHeight * .75); el.style.bottom = 'calc(env(safe-area-inset-bottom,0px) + ' + (m ? 96 : 12) + 'px)'; };
+      const mode = () => { place(); const c = onCard(); if (c === was) return; was = c;
+        if (c) { say(chosen ? 'CCS picked ' + chosen + '. Right card? Tap Read.' : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
       mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
       if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
