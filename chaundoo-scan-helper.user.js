@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.19.0
+// @version      1.20.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.19.0';
+  const VER = '1.20.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -574,25 +574,32 @@
       mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
       if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
-      let sure = '';
+      let sure = '', reading = false;
       go.onclick = async () => {
         if (!onCard()) {
           if (go.dataset.do === 'alt') return search(p.alt); if (go.dataset.do === 'again') return search(p.copy);
           try { await navigator.clipboard.writeText(p.copy); go.textContent = 'Copied \u2713'; } catch (e) { say('Type ' + p.copy + ' into Komp\'s search.'); } return;
         }
-        let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end);
-        if (from < 0) { say('Open the slab\'s sales page first (the one with Previous Sales), then tap Read.'); return; }
-        t = t.slice(from); const stop = t.indexOf('Japanese Listings'); t = t.slice(0, stop > 0 ? Math.min(stop, 15000) : 15000);
+        const grab = () => { let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end); if (from < 0) return '';
+          t = t.slice(from); const stop = t.indexOf('Japanese Listings'); return t.slice(0, stop > 0 ? Math.min(stop, 20000) : 20000); };
+        const count = t => (t.slice(t.lastIndexOf('Previous Sales')).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length;
+        let t = grab(); if (!t) { say('Open the slab\'s sales page first (the one with Previous Sales), then tap Read.'); return; }
         const no = (t.match(/Card No\.?\s+#?\s*([A-Za-z0-9\/-]+)/) || [])[1] || '', gr = ((t.match(/Grade\s+([A-Z]{2,4}\s*\d+(?:\.5)?)/) || [])[1] || '').replace(/\s+/g, ' ');
         const off = [p.num && no && plain(p.num) !== plain(no) ? 'card #' + no + ', not #' + p.num : '', p.grade && gr && p.grade !== gr ? gr + ', not ' + p.grade : ''].filter(Boolean).join(' and ');
         if (off && sure !== location.href + off) { sure = location.href + off; say('This page is ' + off + '. If it\'s still the right one, tap Read again.'); return; }
+        // the page starts with 10 sales: tap its own "Show 10 more" until there are 60 or no more (all on this one page)
+        if (reading) return; reading = true; let n = count(t), more = null; const MORE = /^show\s+(\d+\s+)?more$/i;
+        try { for (let i = 0; i < 6 && n < 60; i++) {
+          more = texts(MORE)[0]; if (!more) break; say('Opening more sales\u2026 ' + n + ' so far'); more.click(); const was = n;
+          for (let k = 0; k < 12 && n <= was; k++) { await sleep(250); n = count(grab()); } if (n <= was) break; }
+        } finally { reading = false; }
+        if (!onCard()) return; await sleep(200); t = grab() || t; n = count(t); more = texts(MORE)[0];
         // links of the sales that have one, matched up by their row's text
         const links = []; for (const a of document.querySelectorAll('a[href*="ebay."]')) { let r = a; for (let i = 0; i < 6 && r && !/\d+\/\d+\/\d{4}/.test(r.innerText || ''); i++) r = r.parentElement; const x = r && (r.innerText || ''); if (x && x.length < 120 && /\d+\/\d+\/\d{4}/.test(x)) links.push([x, a.href.split('?')[0]]); if (links.length > 150) break; }
-        const n = (t.slice(t.lastIndexOf('Previous Sales')).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length;
         const all = await get('results', {}); for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
         all[p.key + '|komp'] = { text: t, links, at: Date.now(), via: 'helper', url: location.href };
         await set('results', all); await set('rev', Date.now());
-        say(n + ' sale' + (n === 1 ? '' : 's') + ' sent to CCS \u2713 Go back to that tab. For more, tap Komp\'s Show 10 more, then read again.'); go.textContent = 'Read again';
+        say(n + ' sale' + (n === 1 ? '' : 's') + ' sent to CCS \u2713 Go back to that tab.' + (more ? ' (The newest ones: Komp has more.)' : '')); go.textContent = 'Read again';
       };
     })();
     return;
