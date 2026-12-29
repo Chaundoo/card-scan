@@ -840,6 +840,7 @@ async function getSets(lang){
 }
 const normNum=n=>String(n||'').toUpperCase().replace(/\s/g,'').replace(/^([A-Z-]*)0*(\d)/,'$1$2');
 const imgUrl=(img,q='low')=>!img?null:/^data:|\.(png|jpe?g|webp)$/i.test(img)?img:img+'/'+q+'.webp';
+const tcgBig=u=>u.replace(/(tcgplayer-cdn\.tcgplayer\.com\/product\/\d+)_200w\.jpg$/,'$1_400w.jpg');
 /* ---------- card pictures with backups ----------
    Pictures normally come from the card catalog's image server (TCGdex). When that server is down, each picture falls back
    to the same card on pokemontcg.io, then TCGplayer's product photo (when the product is known). If the catalog's server
@@ -847,12 +848,14 @@ const imgUrl=(img,q='low')=>!img?null:/^data:|\.(png|jpe?g|webp)$/i.test(img)?im
 let TDX_FAIL=0,TDX_OK=0;
 function ptcgUrl(c,big){ // pokemontcg.io names sets a little differently: sv03 → sv3, sv03.5 → sv3pt5, swsh12.5 → swsh12pt5, sm7.5 → sm75
   if(!c||!c.id||c.lang==='ja'||c.custom)return null;const i=c.id.lastIndexOf('-');if(i<1)return null;
-  let set=c.id.slice(0,i).replace(/^([a-z]+)0+(\d)/,'$1$2');const num=String(c.localId||c.id.slice(i+1)).replace(/^0+(\d)/,'$1');
+  let set=c.id.slice(0,i).replace(/^([a-z]+)0+(\d)/,'$1$2');const num=String(c.localId||c.id.slice(i+1)).replace(/^(H?)0+(\d)/,'$1$2'); // Skyridge H03 is H3 there
   set=/^(sv|swsh1[2-9])/.test(set)?set.replace('.5','pt5'):set.replace('.','');
   return 'https://images.pokemontcg.io/'+set+'/'+encodeURIComponent(num)+(big?'_hires':'')+'.png'}
 const tcgImgUrls=(pid,big)=>pid?big?['https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_400w.jpg','https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_in_1000x1000.jpg']:['https://tcgplayer-cdn.tcgplayer.com/product/'+pid+'_200w.jpg']:[];
-function cardPics(c,big,pid){if(!c)return [];if(isTj(c.id)&&!c.custom)return [...tcgImgUrls(c.id.slice(3),big),...(big?tcgImgUrls(c.id.slice(3)):[])];if(c.custom)return c.image?[c.image]:[];
-  const tdx=c.image?[imgUrl(c.image,big?'high':'low')]:[];const rest=[ptcgUrl(c,big),...tcgImgUrls(pid,big)].filter(Boolean);
+function cardPics(c,big,pid){if(!c)return [];pid=pid||c.pid;if((isTj(c.id)||isTe(c.id))&&!c.custom)return [...tcgImgUrls(c.id.slice(3),big),...(big?tcgImgUrls(c.id.slice(3)):[])];if(c.custom)return c.image?[c.image]:[];
+  // no picture in the catalog: pokemontcg.io would answer with a plain card back, so only TCGplayer's photo will do
+  if(!c.image)return [...new Set(tcgImgUrls(pid,big))];
+  const tdx=[big?tcgBig(imgUrl(c.image,'high')):imgUrl(c.image,'low')];const rest=[ptcgUrl(c,big),...tcgImgUrls(pid,big)].filter(Boolean);
   return [...new Set(TDX_FAIL>=2&&!TDX_OK?[...rest,...tdx]:[...tdx,...rest])]}
 function picTag(c,big,pid){const a=cardPics(c,big,pid);return a.length?`<img ${big?'':'loading="lazy" '}decoding="async" src="${esc(a[0])}" data-alts="${esc(a.slice(1).join('|'))}" alt="">`:'No picture'}
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&/assets\.tcgdex\.net/.test(t.src))TDX_OK++},true);
@@ -1218,8 +1221,8 @@ async function pictureMatch(src,isCropped){
     for(let i=0;i<n;i++)if(/\/tcgp\//.test(meta[i][3]))best[i]=-9; // TCG Pocket (digital only)
     const order=[...best.keys()].sort((a,b)=>best[b]-best[a]).slice(0,30);
     const sets=await getSets(l).catch(()=>[]);const sb=Object.fromEntries(sets.map(s=>[s.id,s]));
-    const G=l==='ja'?await tjGroups().catch(()=>({})):{};
-    out=out.concat(order.map(i=>{const [id,name,localId,img,gid]=meta[i];if(isTj(id))return {...tjCard([+id.slice(3),name,localId,gid],G),sim:best[i]};const sid=id.slice(0,id.lastIndexOf('-'));const s=sb[sid];
+    const G=l==='ja'?await tjGroups().catch(()=>({})):await tcgpGroups().catch(()=>({}));
+    out=out.concat(order.map(i=>{const [id,name,localId,img,gid]=meta[i];if(isTj(id))return {...tjCard([+id.slice(3),name,localId,gid],G),sim:best[i]};if(isTe(id))return {...teCard([+id.slice(3),name,localId,gid],G),sim:best[i]};const sid=id.slice(0,id.lastIndexOf('-'));const s=sb[sid];
       return {id,name,localId,image:/^https?:/.test(img)?img:ASSETS+img,setName:s&&s.name,official:s&&s.cardCount&&s.cardCount.official,lang:l,sim:best[i]+(l==='en'?.015:0)}}));
   }
   for(const c of out)if(c.lang==='ja'&&!isTj(c.id)&&!c.own){c.enName=await jaToEn(c.name);c.setName=jaSetLabel(c.id,c.setName)}
@@ -1409,6 +1412,7 @@ async function smartSearch(lang,raw,numIn,totalIn){
   for(const s of (q.exact.length?q.exact:q.name?[]:q.partial).slice(0,3))jobs.push(getJSON(API+'en/sets/'+encodeURIComponent(s.id)).then(d=>(d.cards||[]).forEach(c=>add(c,setById[s.id]||d))).catch(()=>{}));
   if(num&&(total||/^[A-Z]/.test(num)))jobs.push(search(lang,'',num,total).then(l=>l.forEach(c=>{if(!found.has(c.id))found.set(c.id,{id:c.id,name:c.name,localId:c.localId,image:c.image,set:setById[c.id.slice(0,c.id.lastIndexOf('-'))]||{name:c.setName,cardCount:{official:c.official}}})})).catch(()=>{}));
   await Promise.all(jobs);
+  await tePlus(found,q);
   // nothing by that name (a typo we couldn't fix): try the first letters and let the ranking sort it out
   if(!found.size&&q.core&&normName(q.core).length>=5){try{(await getJSON(API+'en/cards?name='+encodeURIComponent(q.core.slice(0,4)))).slice(0,400).forEach(c=>add(c))}catch{}}
   // special versions: which catalog cards (name + number) have a version matching the typed words
@@ -1426,13 +1430,14 @@ async function smartSearch(lang,raw,numIn,totalIn){
   const want=q.suffix?normName(q.suffix):'';
   let out=[...found.values()].map(c=>{const ns=nameScore(c);const off=c.set&&c.set.cardCount&&c.set.cardCount.official;const sid=c.id.slice(0,c.id.lastIndexOf('-'));const cn=normName(c.name);
     let r=ns*2;if(exactIds.has(sid))r+=5;else if(partIds.has(sid))r+=2.5;
-    if(num&&normNum(c.localId)===normNum(num))r+=3;if(total&&off&&String(off)===String(+total||total))r+=1;
+    if(num&&normNum(c.localId)===normNum(num))r+=3;else if(num&&/^\d+$/.test(num)&&isTe(c.id)&&normNum(c.localId).replace(/[A-Z]$/,'')===normNum(num))r+=2.5;if(total&&off&&String(off)===String(+total||total))r+=1;
     if(want){if(cn.endsWith(want)||(want==='ex'&&/-ex$|\sex$/i.test(c.name)))r+=1.5;else r-=1.5}
     if(q.secret&&off&&/^\d+$/.test(c.localId)&&+c.localId>off)r+=1.5;
     if(q.promo&&/promo/i.test((c.set&&c.set.name)||''))r+=2;
     if(q.star){if(/[★☆]|\bstar$/i.test(c.name))r+=4;else r-=1}if(q.delta&&/δ|delta/i.test(c.name))r+=1.5;
     const sp=spFor(c);if(sp)r+=6+sp.pts;
-    return {id:c.id,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid),spLabel:sp?sp.label+(sp.n>1?' (+'+(sp.n-1)+' more)':''):'',spPick:sp?sp.label:''}});
+    if(isTe(c.id)&&TCGP_SPECIAL.test(c.setName||'')&&!/alternate art/i.test(c.setName))r-=.5;
+    return {id:c.id,pid:c.pid,gid:c.gid,name:c.name,localId:c.localId,image:c.image,setName:c.set&&c.set.name,official:off,lang,_r:r,_ns:ns,_set:exactIds.has(sid),spLabel:sp?sp.label+(sp.n>1?' (+'+(sp.n-1)+' more)':''):'',spPick:sp?sp.label:''}});
   if(nm&&out.some(c=>c._ns>0))out=out.filter(c=>c._ns>0);
   // the Pokémon as a whole word: "Mew" isn't "Mewtwo", "Pidgeot" isn't "Pidgeotto"
   if(q.species){const w=new RegExp('(^|[^a-z])'+deacc(q.species).toLowerCase().replace(/[’']/g,"'").replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z])');
@@ -1449,6 +1454,34 @@ async function smartSearch(lang,raw,numIn,totalIn){
 const TJ={};
 const tjFile=k=>TJ[k]||(TJ[k]=getJSON('index/tcgj/'+k+'.json',2).catch(e=>{delete TJ[k];throw e}));
 const tjGroups=()=>tjFile('groups');
+/* English cards only TCGplayer lists (Rayquaza GX 177a/168 and the other "a" promos, newest promos…): id "te-<productId>" */
+const isTe=id=>/^te-\d+$/.test(String(id||''));
+const TE_SKIP=/jumbo|code card/i;
+const tcgpFile=sh=>TCGP[sh]||(TCGP[sh]=getJSON('index/tcgp/'+sh+'.json',2).catch(e=>{delete TCGP[sh];throw e}));
+const tcgpGroups=()=>TCGP_G||(TCGP_G=getJSON('index/tcgp/groups.json',2).catch(e=>{TCGP_G=null;throw e}));
+function teCard(r,G){const {base,tags}=tjParse(r[1]),[n,t='']=String(r[2]||'').split('/'),keep=tags.filter(x=>!/^[a-z]{0,4}\d+[a-z]?$/i.test(x));
+  return {id:'te-'+r[0],pid:r[0],gid:r[3],lang:'en',name:base.replace(/\s*\(delta species\)/i,' δ')+(keep.length?' ('+keep.join(', ')+')':''),localId:n,official:/^\d+$/.test(t)?+t:undefined,image:tcgImgUrls(r[0])[0],setName:G[r[3]]||'TCGplayer'}}
+const setWordsOf=x=>new Set(deacc(String(x||'')).toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(w=>w.length>1&&!/^(ex|pokemon|the|and|promos?|black|star|set|series|cards?)$/.test(w)));
+// TCGplayer products for a catalog card, best first. c: {name,localId,setName,official,total}
+function tcgpRank(c,rows,groups){const k=tcgKey(c.name),n=normNum(c.localId),off=c.official,tot=c.total,mine=setWordsOf(c.setName);
+  return (rows||[]).filter(([,name,num])=>{if(tcgKey(name)!==k)return false;const [a,b]=String(num).split('/');
+    return normNum(a)===n&&(!b||!/^\d+$/.test(b)||!off||+b===+off||+b===+tot)}).map(r=>{const g=groups[r[3]]||'';let s=0;const gw=setWordsOf(g);for(const w of mine)if(gw.has(w))s+=2;
+    if(!/[(\[]/.test(String(r[1]).replace(/\(delta species\)/gi,'')))s+=1;if(TCGP_SPECIAL.test(g))s-=3;if(TE_SKIP.test(g))s-=6;return [r,s]}).sort((a,b)=>b[1]-a[1])}
+// is this TCGplayer card already one of the catalog cards found? (same number, and the same set as far as the two lists can tell)
+function teKnown(r,found,groups){const [a,b='']=String(r[2]||'').split('/'),n=normNum(a),g=groups[r[3]]||'',gw=setWordsOf(g);
+  return found.some(c=>{if(normNum(c.localId)!==n)return false;if(/^[A-Z]{2,}\d/.test(n))return true;const st=c.set||{},cc=st.cardCount||{},nm=st.name||'';
+    if(/^\d+$/.test(b)&&(cc.official||cc.total)){if(+b===+cc.official||+b===+cc.total)return true;return [...setWordsOf(nm)].some(w=>gw.has(w))}
+    if(b)return true;return !/promo/i.test(g)||/promo/i.test(nm)||[...setWordsOf(nm)].some(w=>gw.has(w))})}
+// adds the cards the catalog doesn't have, and TCGplayer's photo for the ones it has no picture of
+async function tePlus(found,q){try{const G=await tcgpGroups(),want=tjFlat(q.species||q.name||''),list=[...found.values()];
+  const keys=new Set(list.filter(c=>!c.image).map(c=>tcgKey(c.name).slice(0,2)).filter(k=>k.length===2).slice(0,60));
+  const own=new Set([want,tjFlat(q.name||'')].map(x=>x.slice(0,2)).filter(x=>x.length===2));own.forEach(k=>keys.add(k));
+  const rows={};await Promise.all([...keys].slice(0,12).map(async k=>{rows[k]=await tcgpFile(k).catch(()=>[])}));
+  for(const c of list)if(!c.image){const cc=(c.set&&c.set.cardCount)||{},b=tcgpRank({name:c.name,localId:c.localId,setName:c.set&&c.set.name,official:cc.official,total:cc.total},rows[tcgKey(c.name).slice(0,2)],G)[0];if(b)c.pid=b[0][0]}
+  if(want.length<3)return;
+  for(const k of own)for(const r of rows[k]||[]){if(!r[2]||TE_SKIP.test(G[r[3]]||'')||!tjFlat(tjParse(r[1]).base).includes(want)||teKnown(r,list,G))continue;
+    const c=teCard(r,G);if(!found.has(c.id))found.set(c.id,{...c,set:{id:'te'+c.gid,name:c.setName,cardCount:{official:c.official}}})}
+  }catch{}}
 const isTj=id=>/^tj-\d+$/.test(String(id||''));
 const tjFlat=n=>String(n||'').replace(/♀/g,'f').replace(/♂/g,'m').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const TJ_FOIL=/\s*[(\[][^)\]]*(?:mirror|pattern|holo)[^)\]]*[)\]]/gi;
@@ -1700,6 +1733,9 @@ async function openCard(m){
     prints=[{label:'As added',type:'normal',stamps:[],pid:null,tcg:null}];pIdx=0;cond='LP';
     $('#c-art').innerHTML=`<img src="${esc(own.image)}" alt="">`;
     pushRecent({id:own.id,lang:own.lang,name:own.name,image:own.image,setName:'Added by you',localId:own.localId||'',custom:true});renderCard();return}
+  if(isTe(m.id)){const pid=+m.id.slice(3);card={id:m.id,name:m.name,localId:m.localId||'',lang:'en',te:true,gid:m.gid,pid,image:tcgImgUrls(pid)[0],set:{id:'te'+(m.gid||''),name:m.setName||'',cardCount:{official:m.official}}};
+    jpTwin=false;enName=tjParse(m.name).base;prints=[{label:'Standard',type:'normal',stamps:[],pid,tk:'',tcg:null}];pIdx=0;cond='LP';specHint='';initPlang(m);$('#c-art').innerHTML=picTag(card,true);
+    pushRecent({id:m.id,pid,gid:m.gid,lang:'en',name:m.name,image:card.image,setName:card.set.name,localId:card.localId,official:m.official});renderCard();return}
   if(m.lang==='ja'&&!m.twin){
     if(!isTj(m.id)){const t=await tjFromDex(m.id).catch(()=>null);if(t){if(snapFor===m.id)snapFor=t.id;m=t}}
     if(isTj(m.id))try{const t=await tjOpen(m);card=t.card;prints=t.prints;pIdx=t.pick;jpTwin=false;enName=tjParse(card.name).base;cond='LP';specHint='';initPlang(m);
@@ -1707,7 +1743,7 @@ async function openCard(m){
       pushRecent({id:card.id,gid:card.gid,lang:'ja',name:card.name,image:card.image,setName:card.set.name,localId:card.localId,official:card.set.cardCount.official});renderCard();return}catch{}
   }
   try{
-    const c=await getJSON(API+m.lang+'/cards/'+encodeURIComponent(m.id));c.lang=m.lang;card=c;jpTwin=!!m.twin;if(!c.image&&m.image)c.image=m.image;
+    const c=await getJSON(API+m.lang+'/cards/'+encodeURIComponent(m.id));c.lang=m.lang;card=c;jpTwin=!!m.twin;if(!c.image&&m.image)c.image=m.image;if(!c.image&&m.pid)c.pid=m.pid;
     enName=c.name;
     // the catalog drops LV.X from some names (Darkrai LV.X is just "Darkrai"); sellers always write it
     if((/LV\.X/.test(c.rarity||'')||/^level.?up$/i.test(c.stage||''))&&!/LV\.?X/i.test(enName))enName+=' LV.X';
@@ -1719,7 +1755,7 @@ async function openCard(m){
     { const pid=!jpTwin&&c.lang!=='ja'?(prints.find(p=>p.pid)||{}).pid:null;const im=$('#c-art img');
       if(pid){if(im&&im.dataset.alts!=null)im.dataset.alts=[im.dataset.alts,...tcgImgUrls(pid,true)].filter(Boolean).join('|');
         else if(!im)$('#c-art').innerHTML=picTag({...c,lang:m.lang},true,pid)} }
-    pushRecent({id:m.id,lang:m.lang,twin:!!m.twin,name:c.name,image:c.image,setName:c.set&&c.set.name,localId:c.localId,official:c.set&&c.set.cardCount&&c.set.cardCount.official});
+    pushRecent({id:m.id,pid:m.pid,lang:m.lang,twin:!!m.twin,name:c.name,image:c.image,setName:c.set&&c.set.name,localId:c.localId,official:c.set&&c.set.cardCount&&c.set.cardCount.official});
     renderCard();
   }catch(e){
     // never keep the previous card's data: fall back to what the match list knew about this card
@@ -1835,18 +1871,11 @@ async function tcgFallback(c,twin){
   if(!c||twin||c.lang!=='en'||c.custom||prints.some(p=>p.pid&&!p.special))return;
   const k=tcgKey(c.name),sh=k.slice(0,2);if(k.length<2)return;
   let rows,groups;
-  try{[rows,groups]=await Promise.all([TCGP[sh]||(TCGP[sh]=getJSON('index/tcgp/'+sh+'.json',2)),TCGP_G||(TCGP_G=getJSON('index/tcgp/groups.json',2))])}
-  catch{delete TCGP[sh];TCGP_G=null;return}
+  try{[rows,groups]=await Promise.all([tcgpFile(sh),tcgpGroups()])}catch{return}
   if(card!==c||prints.some(p=>p.pid&&!p.special))return;
-  const off=c.set&&c.set.cardCount&&c.set.cardCount.official,tot=c.set&&c.set.cardCount&&c.set.cardCount.total,n=normNum(c.localId);
-  const cand=(rows||[]).filter(([,name,num])=>{if(tcgKey(name)!==k)return false;const [a,b]=String(num).split('/');
-    return normNum(a)===n&&(!b||!/^\d+$/.test(b)||!off||+b===+off||+b===+tot)});
-  if(!cand.length)return;
-  const words=s=>new Set(deacc(String(s||'')).toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(w=>w.length>1&&!/^(ex|pokemon|the|and|promos?|black|star|set|series)$/.test(w)));
-  const mine=words(c.set&&c.set.name);
-  const score=r=>{const g=groups[r[3]]||'';let s=0;const gw=words(g);for(const w of mine)if(gw.has(w))s+=2;
-    if(!/[(\[]/.test(String(r[1]).replace(/\(delta species\)/gi,'')))s+=1;if(TCGP_SPECIAL.test(g))s-=3;return s};
-  const ranked=cand.map(r=>[r,score(r)]).sort((a,b)=>b[1]-a[1]);
+  const cc=(c.set&&c.set.cardCount)||{},ranked=tcgpRank({name:c.name,localId:c.localId,setName:c.set&&c.set.name,official:cc.official,total:cc.total},rows,groups);
+  if(!ranked.length)return;
+  if(!c.image&&!$('#c-art img'))$('#c-art').innerHTML=picTag(c,true,ranked[0][0][0]);
   if(ranked.length>1&&ranked[0][1]===ranked[1][1])return; // can't tell which one: keep the search
   const pid=ranked[0][0][0];if(prints.some(p=>p.special&&String(p.pid)===String(pid)))return;
   for(const p of prints)if(!p.special&&!p.pid){p.pid=pid;p.viaIndex=true}
@@ -1916,7 +1945,8 @@ function ebayQuery(){
   const parts=[nm];
   const off=card.set&&card.set.cardCount&&card.set.cardCount.official;
   const promo=/promo/i.test((card.set&&card.set.name)||'')||/p$/i.test((card.set&&card.set.id)||'');
-  if(promo){
+  if(card.te&&off&&/\d[a-z]$/i.test(card.localId))parts.push('('+card.localId+','+card.localId+'/'+off+')');
+  else if(promo){
     // promos only print the number (085, SWSH050, SM60), never a set total; sellers write it several ways
     const d=card.localId.replace(/^[A-Z-]+/i,'');const PRE={svp:'SVP',smp:'SM',bwp:'BW',xyp:'XY',hgssp:'HGSS',dpp:'DP',mep:'MEP'}[(card.set&&card.set.id||'').toLowerCase()];
     // promos with a code (BW74, SWSH050, SVP 085): search the code itself, so cheap other promos don't crowd it out;
@@ -2493,7 +2523,7 @@ function wantNumber(){
   return n?{n:normNum(n),t:t?normNum(t):''}:null}
 // the year the card's set came out (TCGdex set page), kept on this phone so it's only fetched once per set
 const setYearMem=new Map();
-function setYear(){if(!card||card.custom||!card.set||!card.set.id)return null;if(card.tj)return card.set.year||null;const k=card.lang+':'+card.set.id;
+function setYear(){if(!card||card.custom||!card.set||!card.set.id)return null;if(card.tj)return card.set.year||null;if(card.te)return null;const k=card.lang+':'+card.set.id;
   if(setYearMem.has(k))return setYearMem.get(k);const all=ls.get('setyr',{});if(k in all){setYearMem.set(k,all[k]);return all[k]}
   setYearMem.set(k,null);const want=key();
   getJSON(API+card.lang+'/sets/'+encodeURIComponent(card.set.id)).then(s=>{const y=s&&s.releaseDate?+String(s.releaseDate).slice(0,4):null;
@@ -2507,7 +2537,7 @@ const JA_ERA=[[/^SV/i,2023,2026],[/^SM/i,2016,2019],[/^S\d/i,2019,2023],[/^XY/i,
 function jaCodeYears(code){for(const[re,a,b]of JA_ERA)if(re.test(code))return[a,b];return null}
 // reprint sets that reuse old artwork and card numbers: only OK when your card is from that set
 const REPRINTS=[/\b(25|30)th|\b(30c|ccc)\b|\bs8a\b|anniversary collection|celebrations?\b|classics? collection/,/mc ?donald'?s|happy meal/,/trick or trade/,/\bpokemon go\b/];
-function titleNums(t){return [...t.matchAll(/(?<![\w.$])#?\s*([A-Za-z]{0,4}\d{1,3})\s*\/\s*([A-Za-z]{0,4}\d{1,3})(?!\d|\.\d)/g)].map(m=>({n:normNum(m[1]),t:normNum(m[2])})).concat([...t.matchAll(new RegExp(JA_PROMO.source,'gi'))].map(m=>({n:normNum(m[1]||m[4]),t:promoTotal(m[2]||m[3]).replace('-','').toUpperCase()})))}
+function titleNums(t){return [...t.matchAll(/(?<![\w.$])#?\s*([A-Za-z]{0,4}\d{1,3}[a-c]?)\s*\/\s*([A-Za-z]{0,4}\d{1,3})(?!\d|\.\d)/gi)].map(m=>({n:normNum(m[1]),t:normNum(m[2])})).concat([...t.matchAll(new RegExp(JA_PROMO.source,'gi'))].map(m=>({n:normNum(m[1]||m[4]),t:promoTotal(m[2]||m[3]).replace('-','').toUpperCase()})))}
 // a plain promo number in a title: "039", "#39", "Promo 39", "39 Nintendo". Numbers up to 10 also turn up as grades and counts,
 // so those need a #, a leading zero, or the card's name or a promo word right next to them. t = lower case, dashes as spaces.
 function bareHit(t,n,word){n=+n;const end='(?!\\d|\\s*\\/\\s*\\d|\\s?x\\b|st\\b|nd\\b|rd\\b|th\\b|\\.\\d)';
@@ -2528,7 +2558,7 @@ function relevance(r,ctx){
   const bareNum=ctx.bare?bareHit(t,ctx.num.n,ctx.words[0]||'~'):false,promoHit=bareNum||!!ctx.promo&&promos.includes(ctx.promo);
   const nums=titleNums(r.title);
   // the exact number is there: 4/102, or a subset number that needs no total (SL10, H9, RC5, SV49/94)
-  const am=ctx.num&&String(ctx.num.n).match(/^([A-Z]+)(\d+)$/),alphaHit=!!am&&new RegExp('(?<![a-z0-9])'+am[1].toLowerCase()+'\\s?0*'+am[2]+'(?![0-9])').test(t);
+  const am=ctx.num&&String(ctx.num.n).match(/^([A-Z]+)(\d+)$/),sm=ctx.num&&String(ctx.num.n).match(/^(\d+)([A-Z])$/),alphaHit=!!sm&&new RegExp('(?<![a-z0-9])0*'+sm[1]+'\\s?'+sm[2].toLowerCase()+'(?![a-z0-9])').test(t)||!!am&&new RegExp('(?<![a-z0-9])'+am[1].toLowerCase()+'\\s?0*'+am[2]+'(?![0-9])').test(t);
   const exact=bareNum||alphaHit||!!ctx.num&&nums.some(x=>x.n===ctx.num.n&&(!ctx.num.t||x.t===ctx.num.t));
   const strip=x=>{x=tidyTitle(x);if(ctx.sp)x=specStrip(x,ctx.sp);return promoHit?promoStrip(x):x};
   if(ctx.psa){const tl=r.title.toLowerCase();

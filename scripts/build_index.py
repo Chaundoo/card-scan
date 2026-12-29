@@ -8,7 +8,7 @@ fingerprint to 128 numbers and saves:
   index/pca.bin      float32: mean (768) + projection (768 x 128)
   index/{lang}.bin   int8: one 128-number fingerprint per card
   index/{lang}.json  card list in the same order: [id, name, localId, imagePath]; Japanese TCGplayer cards are
-                     ["tj-<productId>", English name, number, "", groupId] (picture = TCGplayer's product photo)
+                     ["tj-<productId>", English name, number, "", groupId], English TCGplayer-only cards ["te-…"] alike (picture = TCGplayer's product photo)
   index/info.json    build info
 Fingerprints already computed are reused from cache/ (actions/cache), so weekly runs
 only process new cards.
@@ -133,6 +133,52 @@ def tcg_japan():
     print('TCGplayer Japan', len(out), 'cards')
     return out, have
 
+# ---- English cards from TCGplayer (index/tcgp, made by build_specials.py) ----
+TE_SKIP = re.compile(r'jumbo|code card|league|championship|miscellaneous|deck exclusive|prize pack|professor|trick or trade|countdown|player placement|best of|trainer kit|battle academy|world collection', re.I)
+def tkey(n):  # must match tcgKey() in index.html
+    import unicodedata
+    n = re.sub(r'[(\[][^)\]]*[)\]]', ' ', str(n or '').split(' - ')[0]); n = re.sub(r'δ|\bdelta\b|\blv\.?\s?x\b|[★☆]', ' ', n, flags=re.I); n = re.sub(r'\s+star\s*$', ' ', n, flags=re.I)
+    return re.sub(r'[^a-z0-9]', '', ''.join(c for c in unicodedata.normalize('NFD', n.lower()) if not unicodedata.combining(c)))
+def swords(n): return {w for w in re.split(r'[^a-z0-9]+', str(n or '').lower().replace('é', 'e').replace('&', ' and ')) if len(w) > 1 and not re.fullmatch(r'ex|pokemon|the|and|promos?|black|star|set|series|cards?', w)}
+def tcg_english(cards):
+    """Fills in TCGplayer's photo where the catalog has none (Mega Evolution promos, Skyridge…), and returns the cards the
+    catalog doesn't list at all (Rayquaza GX 177a/168 and the other alternate-art promos), ids "te-<productId>"."""
+    if not os.path.exists('index/tcgp/groups.json'): return []
+    G = json.load(open('index/tcgp/groups.json')); rows = {}
+    for f in glob.glob('index/tcgp/*.json'):
+        if f.endswith('groups.json'): continue
+        for r in json.load(open(f)): rows[r[0]] = r
+    byn, bycat = {}, {}
+    for r in rows.values(): byn.setdefault((tkey(r[1]), nnum(str(r[2]).split('/')[0])), []).append(r)
+    for c in cards: bycat.setdefault(nnum(c['localId']), []).append(c)
+    counts = lambda c: [str(x) for x in ((c['_set'].get('cardCount') or {}).get('official'), (c['_set'].get('cardCount') or {}).get('total')) if x]
+    filled = 0
+    for c in cards:
+        if c.get('image') or not c.get('localId'): continue
+        best = None; mine = swords(c['_set'].get('name'))
+        for r in byn.get((tkey(c['name']), nnum(c['localId'])), []):
+            b = (str(r[2]).split('/') + [''])[1]; g = G.get(str(r[3]), '')
+            if b.isdigit() and counts(c) and b.lstrip('0') not in counts(c): continue
+            sc = 2 * len(mine & swords(g)) + (1 if not re.search(r'[(\[]', r[1]) else 0) - (3 if TE_SKIP.search(g) else 0)
+            if best is None or sc > best[0]: best = (sc, r[0])
+        if best and best[0] > 0: c['image'] = f'https://tcgplayer-cdn.tcgplayer.com/product/{best[1]}_200w.jpg'; filled += 1
+    out = []
+    for r in rows.values():
+        g = G.get(str(r[3]), ''); a, b = (str(r[2]).split('/') + [''])[:2]; k = tkey(r[1])
+        if not a or len(k) < 3 or TE_SKIP.search(g): continue
+        gw = swords(g); known = False
+        for c in bycat.get(nnum(a), []):
+            ck = tkey(c['name'])
+            if not (ck and (ck in k or k in ck or ck[:4] == k[:4])): continue
+            nm = c['_set'].get('name') or ''; share = bool(swords(nm) & gw)
+            if re.match(r'[A-Z]{2,}\d', nnum(a)): known = True
+            elif b.isdigit() and counts(c): known = b.lstrip('0') in counts(c) or share
+            else: known = bool(b) or not re.search('promo', g, re.I) or bool(re.search('promo', nm, re.I)) or share
+            if known: break
+        if not known: out.append({'id': f'te-{r[0]}', 'name': r[1], 'localId': r[2], 'image': f'tcg:{r[0]}', 'gid': r[3]})
+    print('TCGplayer English: photos filled in', filled, '| cards the catalog lacks', len(out))
+    return out
+
 all_meta, all_raw, all_art = {}, {}, {}
 for lang in LANGS:
     cache_f = f'cache/raw_{lang}.npz'; cache_a = f'cache/raw_{lang}_art.npz'
@@ -157,14 +203,15 @@ for lang in LANGS:
         if os.path.exists(kf): known.update(json.load(open(kf)))
     if os.path.exists(f'index/{lang}.json'):
         for m in json.load(open(f'index/{lang}.json')):
-            if m[3]: known.setdefault(m[0], m[3])
+            if m[3] and 'tcgplayer-cdn' not in m[3]: known.setdefault(m[0], m[3])
     if lang == 'en': fill_missing(cards)
     for c in cards:
         if not c.get('image') and c['id'] in known:
             k = known[c['id']]; c['image'] = k if k.startswith('http') else ASSETS + k
     for c in cards:
-        if c.get('image'): known[c['id']] = c['image'].replace(ASSETS, '')
+        if c.get('image') and 'tcgplayer-cdn' not in c['image']: known[c['id']] = c['image'].replace(ASSETS, '')
     json.dump(known, open(f'cache/known_images_{lang}.json', 'w'), separators=(',', ':'))
+    if lang == 'en': cards += tcg_english(cards)
     if lang == 'ja':
         tj, have = tcg_japan()
         if len(tj) > 5000:
