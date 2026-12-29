@@ -251,7 +251,13 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
 #v-log .hnote-b.add{width:auto;background:none;padding:7px 0;color:var(--muted);font-weight:600;font-size:13px}
 #v-log .hnote textarea{display:block;width:100%;box-sizing:border-box;min-height:76px;padding:10px 11px;border:1px solid var(--gold);border-radius:9px;background:var(--surface-2);color:var(--ink);font-family:inherit;line-height:1.4;resize:vertical}
 #v-log .show-note{display:block;font-size:12.5px;color:var(--muted);font-style:italic;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-#v-log .log-lockrow{display:flex;justify-content:flex-end;margin-top:8px}
+#v-log .flock.sign input{font-size:17px;letter-spacing:.04em}
+#v-log .flock details{margin-top:14px;text-align:left}#v-log .flock summary{cursor:pointer;color:var(--muted);font-size:13.5px;text-align:center}#v-log .flock details p{margin:10px 0}#v-log #cs-kmsg{color:var(--ink)}
+#v-log .ccode{display:block;font-size:19px;letter-spacing:.05em;margin:6px 0;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+#v-log .cl-off{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#v-log .pcode{border:1px solid var(--gold);border-radius:12px;padding:12px;margin:10px 0}#v-log .prow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}#v-log .prow small{display:block;color:var(--muted)}#v-log .poff b{opacity:.6}#v-log .pbtn{display:flex;gap:6px}
+#v-log .padd1{display:flex;gap:8px;margin:12px 0}#v-log .padd1 input{flex:1 1 auto;min-width:0;padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-family:inherit}#v-log .pdays{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#v-log .pdays small{color:var(--muted)}
+#v-log .log-lockrow{gap:8px;flex-wrap:wrap;display:flex;justify-content:flex-end;margin-top:8px}
 #v-log .log-tabs{margin-top:14px;display:flex;width:max-content;max-width:100%;overflow-x:auto}
 #v-log .log-tabs button{padding:8px 14px;font-size:14px;white-space:nowrap}
 #v-log .log-tiles.four{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -779,7 +785,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=5"></script>
+<script src="log.js?v=6"></script>
 <script>
 (()=>{
 'use strict';
@@ -2891,7 +2897,7 @@ async function renderCfz(){
   const el=$('#cfz-panel');if(!card){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<h2>Profit Log</h2><p class="note">Loading your profit log…</p>';
   const [log,map]=await Promise.all([cfzLog(),cfzMap()]);if(!card)return;
-  if(log.locked){el.innerHTML=`<h2>Profit Log</h2><p class="note">Your profit log is locked on this phone. Open the <b>Profit</b> tab and enter your passcode once, then this card's history and the Add button show here.</p><button class="btn sm" id="cfz-golog">Open Profit tab</button>`;$('#cfz-golog').onclick=()=>show('log');return}
+  if(log.locked){el.innerHTML=`<h2>Profit Log</h2><p class="note">Your profit log is locked on this phone. Open the <b>Profit</b> tab and ${CCSLOG.lockNote()} once, then this card's history and the Add button show here.</p><button class="btn sm" id="cfz-golog">Open Profit tab</button>`;$('#cfz-golog').onclick=()=>show('log');return}
   if(log.error){el.innerHTML=`<h2>Profit Log</h2><p class="note">Couldn't load the profit log (${esc(log.error)}).</p>`;return}
   // this card's history: matched by TCGplayer ID (cards on Card Flipz) or by the name written on custom entries
   const pids=new Set(prints.map(p=>p.pid).filter(Boolean).map(String));const nm=normName(card.name);
@@ -2929,7 +2935,7 @@ async function renderCfz(){
     const isNew=sel.value==='__new';
     const sh=CCSLOG.addSale(isNew?null:sel.value,isNew?($('#cfz-newname').value.trim()||'Card show'):'',sale);
     if(!sh){msg('#cfz-msg','Unlock the Profit tab first.','bad');return}
-    renderCfz().then(()=>msg('#cfz-msg','Added to '+esc(sh.name)+'. Tap Save to GitHub in the Profit tab to keep it for good.','good'));
+    renderCfz().then(()=>msg('#cfz-msg','Added to '+esc(sh.name)+'. '+CCSLOG.keepNote(),'good'));
   };
 }
 
@@ -3462,7 +3468,7 @@ function pfCurrent(){const p=prints[pIdx]||{},off=card.set&&card.set.cardCount&&
 window.CCSFIND={parse:pfParse,search:pfSearch,open:pfOpen};
 // sealed product page: log it right there
 async function sRenderLog(){const el=$('#sp-log');if(!SEALED.prod){el.hidden=true;return}el.hidden=false;const pr=SEALED.prod,log=await cfzLog();if(SEALED.prod!==pr)return;
-  if(log.locked||log.error){el.innerHTML='<h2>Profit Log</h2><p class="note">'+(log.locked?'Locked on this phone. Open the <b>Profit</b> tab and enter your passcode once to log this here.':'Couldn\'t load the profit log.')+'</p>';return}
+  if(log.locked||log.error){el.innerHTML='<h2>Profit Log</h2><p class="note">'+(log.locked?'Locked on this phone. Open the <b>Profit</b> tab and '+CCSLOG.lockNote()+' once to log this here.':'Couldn\'t load the profit log.')+'</p>';return}
   const hist=[];for(const sh of log.shows)for(const r of sh.sales||[])if(r.ref&&r.ref.t==='s'&&r.ref.id===String(pr.pid))hist.push({sh,r});
   el.innerHTML=`<h2 style="margin:0">Profit Log</h2>${hist.length?`<table class="t" style="margin-top:6px">${hist.slice(0,6).map(h=>`<tr><td>${h.r.qty?h.r.qty+' × · ':''}${esc(h.sh.name||'Card show')} <span class="sub">${esc(h.sh.date||'')}</span></td><td class="r">paid ${money(+h.r.bought||0)}</td><td class="r">${CCSLOG.saleDone(h.r)?'sold '+money(+h.r.sold):'<span class="pill warn">holding</span>'}</td></tr>`).join('')}</table>`:''}
    <div class="row" style="margin-top:10px"><label class="field"><span>Paid in total $</span><input id="sl-paid" type="number" inputmode="decimal" step="0.01" min="0"></label><label class="field"><span>How many</span><input id="sl-qty" type="number" inputmode="numeric" min="1" step="1" value="1"></label>
@@ -3470,7 +3476,7 @@ async function sRenderLog(){const el=$('#sp-log');if(!SEALED.prod){el.hidden=tru
    <button class="btn primary" id="sl-add" style="margin-top:10px;width:100%">Add to Profit Log</button><div id="sl-msg"></div>`;
   $('#sl-add').onclick=()=>{const paid=parseFloat($('#sl-paid').value),q=parseInt($('#sl-qty').value)||1,v=$('#sl-show').value;if(!(paid>=0)){$('#sl-paid').focus();return}
     const sale={...pfSealed(pr,{}),id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),bought:paid,sold:'',status:'holding',boughtOn:todayStr()};if(q>1)sale.qty=q;
-    const sh=CCSLOG.addSale(v==='__new'?null:v,'Card show',sale);sRenderLog().then(()=>msg('#sl-msg',sh?'Added to '+esc(sh.name)+'. Tap Save to GitHub in the Profit tab to keep it for good.':'Unlock the Profit tab first.',sh?'good':'bad'))}}
+    const sh=CCSLOG.addSale(v==='__new'?null:v,'Card show',sale);sRenderLog().then(()=>msg('#sl-msg',sh?'Added to '+esc(sh.name)+'. '+CCSLOG.keepNote():'Unlock the Profit tab first.',sh?'good':'bad'))}}
 if(window.CCSLOG)CCSLOG.onChange(()=>{if(SEALED.prod&&!$('#v-sealed').hidden&&!$('#sp-view').hidden)sRenderLog()});
 if(DEBUG)window.__ccs={SEALED,sRenderAll,show,parseKomp,kompStats,setGrade,pfParse,pfSearch,pfOpen,pfCurrent,get grade(){return grade},tjFile,tjSpecies,tjCollapse,tjParse,tjOpen,tjFromDex,jaPromo,parseNum,titleNums,wantNumber,allSearch,jaParts,jaSetOf,pictureMatch,verify,get matches(){return matches},sealedSearch,sealedData,openSealed,sQuery,sFilter,sWhy,sTypeRules,get SEALED(){return SEALED},embed,loadPM,PM,loadImg,lookScore,lookRefs,lookArtRefs,cardBox,bigImg,get card(){return card},
   search,openCard,links,ebayQuery,tcgSearchWords,filterEbay,tcgRows,tcgLists,gotLive,key,

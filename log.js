@@ -102,8 +102,7 @@ function canon(o){
 
 /* ---------- changes not on GitHub yet ---------- */
 function emptyDiff(){ return {up:{}, del:{}}; }
-var SYNC = (function(){ var s = load(SYNC_KEY, null); if(!s || typeof s!=="object") s = {};
-  if(!s.shows || typeof s.shows.up!=="object" || typeof s.shows.del!=="object") s.shows = emptyDiff(); return s; })();
+var SYNC = loadDraft(SYNC_KEY);
 function applyDraft(remote, d){
   var out = [], seen = {};
   remote.forEach(function(x){ seen[x.id] = 1; if(d.del[x.id]) return; out.push(clone(d.up[x.id] || x)); });
@@ -120,12 +119,158 @@ function diffList(remote, cur){
 function pendingCount(){ return STATUS==="open" ? Object.keys(SYNC.shows.up).length + Object.keys(SYNC.shows.del).length : 0; }
 function syncSave(){
   if(STATUS!=="open") return;
-  SYNC.shows = diffList(REMOTE_SHOWS, LOG.shows); warmEnc();
+  SYNC.shows = diffList(REMOTE_SHOWS, LOG.shows); if(!CM) warmEnc();
   if(!pendingCount()) delete SYNC.sentAt;
-  save(SYNC_KEY, SYNC);
+  save(syncKey(), SYNC);
 }
-function saveLog(){ syncSave(); renderBar(); tabBadge(); listeners.forEach(function(f){ try{ f(); }catch(e){} }); }
+function saveLog(){ syncSave(); if(CM) later(1200); renderBar(); tabBadge(); listeners.forEach(function(f){ try{ f(); }catch(e){} }); }
 function syncSummary(){ var s = pendingCount(); return s+" card show"+(s===1?"":"s"); }
+
+/* ---------- cloud ----------
+   When CLOUD holds the address of the service in /cloud, a signed-in phone saves there by itself instead of through GitHub.
+   Everything is still kept on the phone first, so the log opens and takes changes with no signal and catches up later.
+   Two phones changing the same card show are merged item by item, so neither one's changes are lost. */
+var CLOUD = "", CLOUD_STORE = "ccs.cloud";
+var CL = CLOUD ? load(CLOUD_STORE, null) : null, CM = false; // CL: who is signed in and the last copy from the cloud. CM: this phone is using it
+var csync = {busy:null, again:false, err:"", timer:null, last:0};
+function cloudApi(method, path, body, code){
+  var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function(){ if(ctl) ctl.abort(); }, 20000), js = body ? JSON.stringify(body) : undefined;
+  var h = {}; if(code) h.Authorization = "Bearer "+code; if(js) h["Content-Type"] = "application/json";
+  return fetch(CLOUD+path, {method:method, headers:h, body:js, cache:"no-store", signal:ctl ? ctl.signal : undefined, keepalive:!!(js && js.length < 50000)}).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){ if(!r.ok){ var e = new Error(d.error || "The cloud didn't answer (HTTP "+r.status+")."); e.status = r.status; throw e; } return d; }); },
+    function(){ throw new Error("Couldn't reach the cloud. Check your signal."); }).finally(function(){ clearTimeout(t); });
+}
+function api(method, path, body){ return cloudApi(method, path, body, CL.code); }
+function syncKey(){ return CM ? "ccs.sync."+CL.id : SYNC_KEY; }
+function loadDraft(k){ var s = load(k, null); if(!s || typeof s!=="object") s = {}; if(!s.shows || typeof s.shows.up!=="object" || typeof s.shows.del!=="object") s.shows = emptyDiff(); return s; }
+function byId(list, id){ for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i]; return null; }
+function same(a, b){ return canon(a)===canon(b); }
+// base = the last copy both sides had. Whoever changed a field wins it; if both did, this phone does
+function mergeObj(base, mine, theirs, skip){
+  var o = {}; Object.keys(Object.assign({}, theirs, mine)).forEach(function(k){ if(k===skip) return;
+    var v = same(mine[k], base[k]) ? theirs[k] : mine[k]; if(v!==undefined) o[k] = v; }); return o; }
+function mergeShow(base, mine, theirs){
+  base = base || {sales:[]}; var o = mergeObj(base, mine, theirs, "sales"), rows = [];
+  theirs.sales.forEach(function(t){ var m = byId(mine.sales, t.id), b = byId(base.sales, t.id);
+    if(m) rows.push(mergeObj(b||{}, m, t)); else if(!b || !same(b, t)) rows.push(t); });
+  mine.sales.forEach(function(m, i){ if(byId(theirs.sales, m.id)) return; var b = byId(base.sales, m.id);
+    if(!b || !same(b, m)) rows.splice(Math.min(i, rows.length), 0, m); });
+  o.sales = rows; return normShow(o); }
+// screens hold on to these objects, so new values go into the same ones
+function putInto(o, v){ Object.keys(o).forEach(function(k){ delete o[k]; }); return Object.assign(o, v); }
+function putShow(sh, v){ var old = sh.sales; v = clone(v); v.sales = v.sales.map(function(r){ var m = byId(old, r.id); return m ? putInto(m, r) : r; }); putInto(sh, v); }
+function takeRemote(items){
+  var changed = false;
+  items.forEach(function(it){
+    var base = byId(REMOTE_SHOWS, it.id), mine = byId(LOG.shows, it.id), th = it.show ? normShow(it.show) : null, mn = mine ? normShow(mine) : null;
+    if(th){
+      if(mine){ var v = mergeShow(base, mn, th); if(!same(v, mn)){ putShow(mine, v); changed = true; } }
+      else if(!base || !same(base, th)){ LOG.shows.push(clone(th)); changed = true; }
+    } else if(mine && base && same(mn, base)){ LOG.shows = LOG.shows.filter(function(x){ return x!==mine; }); changed = true; }
+    setRemote(it.id, it.rev, th); });
+  return changed; }
+function setRemote(id, rev, show){ REMOTE_SHOWS = REMOTE_SHOWS.filter(function(x){ return x.id!==id; }); if(show) REMOTE_SHOWS.push(show); if(rev) CL.revs[id] = rev; else delete CL.revs[id]; }
+function keepCloud(){ CL.shows = REMOTE_SHOWS; save(CLOUD_STORE, CL); }
+function typing(){ var a = document.activeElement; return !!(a && root && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function later(ms){ clearTimeout(csync.timer); csync.timer = setTimeout(cloudSync, ms); }
+function cloudSync(){
+  if(!CM || STATUS!=="open") return Promise.resolve(); if(csync.busy){ csync.again = true; return csync.busy; }
+  clearTimeout(csync.timer); var who = CL, changed = false, wait = false; syncSave(); renderBar();
+  function pull(){ return api("GET", "/api/log?since="+(CL.rev||0)).then(function(r){ if(CL!==who) return;
+    if(r.shows.length && typing()){ wait = true; return; } // don't redraw under someone's fingers: next round
+    if(takeRemote(r.shows)) changed = true; CL.rev = r.rev; }); }
+  function push(n){ syncSave(); var up = SYNC.shows.up, items = Object.keys(up).map(function(id){ return {id:id, base:CL.revs[id]||0, show:clone(up[id])}; })
+      .concat(Object.keys(SYNC.shows.del).map(function(id){ return {id:id, base:CL.revs[id]||0, show:null}; })).slice(0, 15);
+    if(!items.length || n>300 || CL!==who) return Promise.resolve();
+    // big logs go up in pieces
+    var size = 0; items = items.filter(function(x, i){ size += JSON.stringify(x).length; return !i || size < 900000; });
+    return api("POST", "/api/log", {items:items}).then(function(r){ if(CL!==who) return;
+      items.forEach(function(x){ if(r.saved.indexOf(x.id)>=0) setRemote(x.id, r.rev, x.show); });
+      if(r.rev===(CL.rev||0)+1 && !r.newer.length) CL.rev = r.rev;
+      if(r.newer.length){ if(typing()){ wait = true; keepCloud(); return; } if(takeRemote(r.newer)) changed = true; }
+      keepCloud(); return push(n+1); }); }
+  csync.again = false;
+  csync.busy = pull().then(function(){ return push(0); }).then(function(){ if(CL!==who) return; csync.err = ""; csync.last = Date.now(); syncSave(); keepCloud(); return CL.moving && !pendingCount() ? checkMove() : null; })
+    .catch(function(e){ if(CL!==who) return; if(e.status===401) return kicked(); csync.err = e.message; })
+    .then(function(){ csync.busy = null; if(CL!==who || !CM) return;
+      if(changed){ if(state.view==="show" && !showById(state.showId)) state.view = "log"; render(true); tell(); } else renderBar(); tabBadge();
+      if(csync.again && !csync.err) later(300); else if(wait) later(5000); else if(csync.err && pendingCount()) later(30000); });
+  renderBar(); return csync.busy; }
+function tell(){ listeners.forEach(function(f){ try{ f(); }catch(e){} }); }
+function cloudStart(){
+  CM = true; KEY = null; CL.revs = CL.revs || {}; REMOTE_SHOWS = (CL.shows||[]).map(normShow); SYNC = loadDraft(syncKey()); STATUS = "open";
+  LOG = {shows:applyDraft(REMOTE_SHOWS, SYNC.shows), lastBackup:load("ccs.lastBackup","")}; csync.err = ""; loadCatalog(); }
+// the code was replaced or turned off: anything not synced stays on the phone for when they're back
+function kicked(){ syncSave(); try{ localStorage.removeItem(CLOUD_STORE); }catch(e){} cloudOut("That login code has been replaced or turned off. Enter your new one."+(pendingCount() ? " Changes that weren't synced are still on this phone." : "")); }
+function cloudOut(msg){ clearTimeout(csync.timer); CM = false; CL = null; STATUS = "locked"; LOG = {shows:[], lastBackup:""}; REMOTE_SHOWS = []; SYNC = loadDraft(SYNC_KEY); state.view = "lock"; state.signMsg = msg||""; state.people = null; state.backupPanel = null; render(); tabBadge(); tell(); }
+function signOut(){ var go = function(){ if(!CM) return; syncSave(); if(pendingCount() && !confirm("Some changes haven't synced yet. They stay on this phone and sync when you sign in here again. Sign out now?")) return;
+    try{ localStorage.removeItem(CLOUD_STORE); }catch(e){} cloudOut(); }; pendingCount() ? cloudSync().then(go) : go(); }
+function money0(shows){ var keep = LOG.shows, t; LOG.shows = shows; t = logStats(); LOG.shows = keep; return t; }
+function signIn(code){
+  code = String(code||"").toUpperCase().replace(/[^A-Z0-9]/g, ""); if(code.length!==16) return Promise.reject(new Error("The code has 16 letters and numbers."));
+  return cloudApi("GET", "/api/me", null, code).then(function(me){ return cloudApi("GET", "/api/log?since=0", null, code).then(function(r){
+    var gh = !CM && STATUS==="open" ? {shows:LOG.shows.map(normShow), remote:REMOTE_SHOWS, d:SYNC.shows} : null, mine = gh && me.owner;
+    if(gh && !me.owner && !confirm("Sign in as "+me.name+"? The log that's open now belongs to someone else, so it won't be copied.")) throw new Error("Not signed in.");
+    CL = {code:code, id:me.id, name:me.name, owner:me.owner, rev:r.rev, revs:{}, shows:[]}; r.shows.forEach(function(x){ CL.revs[x.id] = x.rev; CL.shows.push(normShow(x.show)); });
+    var had = CL.shows.length; cloudStart();
+    if(mine){ // the first phone brings the whole GitHub log; a later one only brings what it never saved
+      if(!had){ var t = money0(gh.shows); LOG.shows = gh.shows.map(clone).concat(LOG.shows.filter(function(s){ return !byId(gh.shows, s.id); })); CL.moving = {n:gh.shows.length, profit:t.profit}; }
+      else { Object.keys(gh.d.up).forEach(function(id){ var m = normShow(gh.d.up[id]), t = byId(LOG.shows, id); if(t) putShow(t, mergeShow(byId(gh.remote, id), m, normShow(t))); else LOG.shows.push(m); });
+        Object.keys(gh.d.del).forEach(function(id){ var t = byId(LOG.shows, id), b = byId(gh.remote, id); if(t && b && same(normShow(t), b)) LOG.shows = LOG.shows.filter(function(s){ return s!==t; }); });
+        CL.moving = {n:0}; } }
+    syncSave(); keepCloud(); state.view = "log"; state.signMsg = ""; state.join = ""; state.notice = "";
+    return cloudSync().then(function(){ render(); tabBadge(); tell(); }); }); }); }
+// after the move: read everything back from the cloud and compare it with this phone before letting go of the GitHub copy
+function checkMove(){ return api("GET", "/api/log?since=0").then(function(r){
+  var got = r.shows.map(function(x){ return normShow(x.show); }), m = CL.moving, ok = got.length===LOG.shows.length && got.every(function(s){ var l = byId(LOG.shows, s.id); return l && same(normShow(l), s); });
+  if(!ok){ m.tries = (m.tries||0)+1; keepCloud(); if(m.tries<8) later(5000); else state.notice = "Your log is in the cloud, but the check against this phone didn't match exactly. Your GitHub copy is untouched: compare the totals before you rely on it."; return; } // something changed meanwhile: look again
+  delete CL.moving; keepCloud(); try{ localStorage.removeItem(SYNC_KEY); localStorage.removeItem(KEY_STORE); }catch(e){}
+  if(m.n) state.notice = "Moved to the cloud and checked: "+got.length+" card show"+(got.length===1?"":"s")+", total profit "+signed(money0(got).profit)+" (was "+signed(m.profit)+"). Your old log is still on GitHub as a spare copy.";
+  render(true); }); }
+function savedWord(){ return CM ? "Saved. Syncs by itself." : "Saved on this phone. Tap Save to GitHub to keep it for good."; }
+function syncWord(){ var n = pendingCount(); return csync.err ? (n ? "Saved on this phone. Waiting to sync." : "Offline: showing the last synced copy.") : n || csync.busy && !csync.last ? "Syncing…" : "Synced ✓"; }
+
+/* ---------- signing in, friends and older versions ---------- */
+function renderSign(){
+  var back = STATUS==="open";
+  root.innerHTML = '<form class="flock sign" id="csign" autocomplete="off"><h2>Profit Log</h2><p>'+(back && !CM ? 'Sign in once and your log moves to the cloud, then saves by itself on every phone you sign in on.' : 'Enter your login code. You only need to do this once on each phone.')+'</p>'+
+    '<input id="cs-code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Login code" value="'+esc(state.join||"")+'">'+
+    '<button class="btn primary" type="submit">Sign in</button><div class="msg" id="cs-msg" role="status">'+esc(state.signMsg||"")+'</div>'+
+    (back ? '<button class="btn ghost" type="button" id="cs-back">Not now</button>' : '')+
+    '<details'+(state.setupOpen?' open':'')+'><summary>Owner options</summary><p>First time here, or lost your code? Enter the setup key you saved in Cloudflare to get a new code.</p><input id="cs-key" type="password" autocomplete="off" placeholder="Setup key" aria-label="Setup key"><button class="btn" type="button" id="cs-setup">Get my login code</button><div class="msg" id="cs-kmsg" role="status"></div>'+
+    (back ? '' : '<button class="btn ghost" type="button" id="cs-old">Open the old GitHub log with a passcode</button>')+'</details></form>';
+  var $ = function(i){ return document.getElementById(i); }, busy = false;
+  $("csign").addEventListener("submit", function(e){ e.preventDefault(); if(busy) return; busy = true; $("cs-msg").textContent = "Signing in…";
+    signIn($("cs-code").value).catch(function(err){ busy = false; if($("cs-msg")) $("cs-msg").textContent = err.message; }); });
+  if($("cs-back")) $("cs-back").onclick = function(){ state.view = "log"; state.join = ""; render(); };
+  if($("cs-old")) $("cs-old").onclick = function(){ state.oldLock = true; STATUS = "loading"; render(); initGitHub(); };
+  $("cs-setup").onclick = function(){ if(busy) return; busy = true; $("cs-kmsg").textContent = "Checking…";
+    cloudApi("POST", "/api/setup", {key:$("cs-key").value, name:"Owner"}).then(function(r){ busy = false;
+      $("cs-key").value = ""; $("cs-code").value = r.code; $("cs-kmsg").innerHTML = 'Your login code: <b class="ccode">'+esc(r.code)+'</b>Save it in your password manager or Notes now, then tap <b>Sign in</b> above.'+(r.again?' Your old code no longer works.':''); },
+      function(err){ busy = false; $("cs-kmsg").textContent = err.message; }); };
+}
+function inviteText(name, code){ return "Hi "+name+"! Here's your own Profit Log on Chaundoo Card Scan. Open "+location.origin+location.pathname+"#join="+code+" and tap Sign in. Your login code is "+code+" (keep it private and save it somewhere, you'll need it for a new phone)."; }
+function peopleHtml(){ var P = state.people; if(!P) return "";
+  return '<div class="bk-panel" id="ppl"><b>Friends and family</b><p class="sub">Everyone gets their own separate log. The site won\'t show you theirs, but as the owner of the cloud account you could open the database, so let them know.</p>'+
+    (P.msg ? '<p class="notice" role="status">'+esc(P.msg)+'</p>' : '')+
+    (P.code ? '<div class="pcode"><span>'+esc(P.code.name)+'\'s login code</span><b class="ccode">'+esc(P.code.code)+'</b><p class="sub">It\'s only shown now. If it gets lost, make a new one.</p><button class="btn primary" id="ppl-copy">Copy invite</button></div>' : '')+
+    (P.list ? P.list.map(function(x){ return '<div class="prow'+(x.off?' poff':'')+'"><span><b>'+esc(x.name)+'</b><small>'+(x.owner?'You · ':x.off?'Turned off · ':'')+x.shows+' card show'+(x.shows===1?'':'s')+' · '+(x.seen?'last here '+fmtDate(x.seen):'not signed in yet')+'</small></span>'+
+      (x.owner ? '' : '<span class="pbtn">'+(x.off ? '<button class="btn sm" data-pact="on" data-pid="'+esc(x.id)+'">Turn on</button><button class="btn sm danger" data-pact="delete" data-pid="'+esc(x.id)+'">Delete</button>' : '<button class="btn sm" data-pact="code" data-pid="'+esc(x.id)+'">New code</button><button class="btn sm" data-pact="off" data-pid="'+esc(x.id)+'">Turn off</button>')+'</span>')+'</div>'; }).join("") : '<p class="sub">Loading…</p>')+
+    '<form id="ppl-add" class="padd1"><input id="ppl-name" maxlength="40" placeholder="Name" aria-label="Name of the person to add" autocomplete="off"><button class="btn primary">Add person</button></form><div class="bk-acts"><button class="btn ghost" id="ppl-close">Close</button></div></div>'; }
+function loadPeople(x){ state.people = Object.assign({list:state.people && state.people.list}, x||{}); render(true); return api("GET", "/api/people").then(function(r){ if(!state.people) return; state.people.list = r.people; render(true); }, function(e){ if(!state.people) return; state.people.msg = e.message; render(true); }); }
+function bindCloud(){ var $ = function(i){ return document.getElementById(i); };
+  if($("cl-go")) $("cl-go").onclick = function(){ state.view = "signin"; render(); };
+  if($("cl-ppl")) $("cl-ppl").onclick = function(){ if(state.people){ state.people = null; render(true); } else loadPeople(); };
+  if($("cl-old")) $("cl-old").onclick = function(){ state.backupPanel = {mode:"days"}; render(true); api("GET", "/api/backups").then(function(r){ state.backupPanel = {mode:"days", days:r.backups}; render(true); }, function(e){ state.backupPanel = {mode:"msg", msg:e.message}; render(true); }); };
+  root.querySelectorAll("[data-day]").forEach(function(b){ b.onclick = function(){ b.disabled = true; api("GET", "/api/backups/"+b.getAttribute("data-day")).then(function(r){ state.backupPanel = {mode:"confirm", shows:r.shows.map(normShow)}; render(true); }, function(e){ state.backupPanel = {mode:"msg", msg:e.message}; render(true); }); }; });
+  if(!$("ppl")) return;
+  $("ppl-close").onclick = function(){ state.people = null; render(true); };
+  $("ppl-add").onsubmit = function(e){ e.preventDefault(); var n = $("ppl-name").value.trim(); if(!n) return; api("POST", "/api/people/add", {name:n}).then(function(r){ loadPeople({code:r}); }, function(er){ loadPeople({msg:er.message}); }); };
+  if($("ppl-copy")) $("ppl-copy").onclick = function(){ var c = state.people.code, b = $("ppl-copy"); copyText(inviteText(c.name, c.code)).then(function(){ b.textContent = "Copied. Send it to "+c.name; }, function(){ b.textContent = "Couldn't copy"; }); };
+  root.querySelectorAll("[data-pact]").forEach(function(b){ b.onclick = function(){ var a = b.getAttribute("data-pact"), id = b.getAttribute("data-pid"), x = byId(state.people.list, id);
+    var ask = a==="code" ? "Make a new code for "+x.name+"? Their old one stops working right away. Their log stays." : a==="off" ? "Turn off "+x.name+"'s login? Their log is kept and you can turn it back on." : a==="delete" ? "Delete "+x.name+" and their whole log for good? This can't be undone." : "";
+    if(ask && !confirm(ask)) return; api("POST", "/api/people/"+a, {id:id}).then(function(r){ loadPeople(r.code ? {code:r} : {}); }, function(e){ loadPeople({msg:e.message}); }); }; });
+}
 
 /* each changed card show is locked on this phone before it goes to GitHub, so GitHub only ever sees scrambled data */
 var ENC = {};
@@ -159,7 +304,10 @@ function pushToGitHub(){
 }
 function renderBar(){
   var el = document.getElementById("log-bar"); if(!el) return;
-  var n = pendingCount(); if(!n){ el.hidden = true; el.innerHTML = ""; return; }
+  var n = pendingCount(), st = document.getElementById("cl-st"); if(st) st.textContent = CM ? syncWord() : "";
+  if(CM){ el.hidden = !(n && csync.err); el.innerHTML = el.hidden ? "" : "<b>"+esc(syncSummary())+' not synced yet</b><span class="bar-btns"><button class="btn primary" id="pb-sync">Try now</button></span><span class="msg" role="status">Saved on this phone. '+esc(csync.err)+"</span>";
+    if(!el.hidden) document.getElementById("pb-sync").onclick = function(){ this.textContent = "Trying…"; cloudSync(); }; return; }
+  if(!n || state.view==="signin"){ el.hidden = true; el.innerHTML = ""; return; }
   var sent = SYNC.sentAt ? (Date.now()-SYNC.sentAt)/60000 : null, status = "";
   if(state.pairMsg) status = esc(state.pairMsg);
   else if(sent!=null && sent < 10) status = "Sent to GitHub. Press Create there if you haven’t, then tap Check in about a minute.";
@@ -174,7 +322,7 @@ function renderBar(){
     LOG.shows = REMOTE_SHOWS.map(clone); SYNC = {shows:emptyDiff()}; save(SYNC_KEY, SYNC); state.pairMsg = "";
     if(state.view==="show" && !showById(state.showId)) state.view = "log"; saveLog(); render(); };
 }
-function tabBadge(){ var b = document.getElementById("log-dot"); if(!b) return; var n = pendingCount(); b.hidden = !n; b.textContent = n || ""; }
+function tabBadge(){ var b = document.getElementById("log-dot"); if(!b) return; var n = CM && !csync.err ? 0 : pendingCount(); b.hidden = !n; b.textContent = n || ""; }
 
 /* ---------- loading + passcode ---------- */
 function fetchLog(){ return fetch("profitlog.json?t="+Date.now(), {cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }); }
@@ -433,6 +581,7 @@ function backupPanelHtml(){
     '<div class="bk-acts"><button class="btn ghost" id="bk-close">Cancel</button></div></div>';
   if(P.mode==="copy") return '<div class="bk-panel"><b>Copy your backup</b><p class="sub">Copy this text and paste it into Notes or an email to yourself. To restore later, paste it back in with Restore.</p><textarea id="bk-text" readonly rows="6">'+esc(P.text)+'</textarea><div class="bk-acts"><button class="btn primary" id="bk-copy">Copy text</button><button class="btn ghost" id="bk-close">Done</button></div></div>';
   if(P.mode==="restore") return '<div class="bk-panel"><b>Restore from a backup</b><p class="sub">Choose the backup .txt file, or paste the backup text below.</p><label class="btn">Choose file<input type="file" id="bk-file" accept=".txt,text/plain,.json" hidden></label><textarea id="bk-paste" rows="4" placeholder="…or paste the backup text here"></textarea><div class="bk-acts"><button class="btn primary" id="bk-paste-go">Restore pasted text</button><button class="btn ghost" id="bk-close">Cancel</button></div></div>';
+  if(P.mode==="days") return '<div class="bk-panel"><b>Older versions</b><p class="sub">The cloud keeps a copy each day your log changes: the last 60 days, plus the 1st of every month. Pick one to look at before anything is replaced.</p>'+(!P.days ? '<p class="sub">Loading…</p>' : P.days.length ? '<div class="pdays">'+P.days.map(function(d){ return '<button class="btn sm" data-day="'+esc(d.day)+'">'+fmtDate(d.day)+' <small>'+d.shows+' show'+(d.shows===1?'':'s')+'</small></button>'; }).join("")+'</div>' : '<p class="sub">None yet. The first one is made overnight.</p>')+'<div class="bk-acts"><button class="btn ghost" id="bk-close">Close</button></div></div>';
   if(P.mode==="confirm") return '<div class="bk-panel"><b>Replace your current log?</b><p class="sub">This log has '+LOG.shows.length+' card show'+(LOG.shows.length===1?'':'s')+'. The backup has '+P.shows.length+'. Restoring replaces what’s here.</p><div class="bk-acts"><button class="btn danger" id="bk-replace">Replace with backup</button><button class="btn ghost" id="bk-close">Cancel</button></div></div>';
   return '';
 }
@@ -463,6 +612,7 @@ function groupTable(ttl, groups, note){
     (note?'<p class="note">'+note+'</p>':'')+'</section>';
 }
 function renderLock(){
+  if(CLOUD && !state.oldLock) return renderSign();
   root.innerHTML = '<form class="flock" id="llock" autocomplete="off"><h2>Profit Log</h2><p>Enter your 4-digit passcode to open your profit log. You only need to do this once on each phone.</p>'+
     '<input id="llock-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="Passcode">'+
     '<button class="btn primary" type="submit">Unlock</button><div class="msg" id="llock-msg" role="status"></div></form>';
@@ -550,26 +700,27 @@ function logAccuracy(){
 }
 function renderLog(){
   var t = logStats(), tab = state.logTab || load("ccs.logtab", "overview"), h = '';
-  h += '<div class="pair-intro"><div><h2>Profit Log</h2><p class="sub">Log each card show: what you paid, what you sold for, and how long you were there. Changes save on your phone right away; tap <b>Save to GitHub</b> to keep them for good. On GitHub the log is saved scrambled, so only someone with your passcode can read it.</p></div><div class="intro-btns"><button class="btn primary" id="quick-go" aria-expanded="'+!!state.quick+'">+ Log a purchase</button><button class="btn" id="newshow">+ Log a card show</button></div></div>';
+  h += '<div class="pair-intro"><div><h2>Profit Log</h2><p class="sub">Log each card show: what you paid, what you sold for, and how long you were there. '+(CM ? 'Signed in as <b>'+esc(CL.name)+'</b>. <span id="cl-st" role="status"></span>' : 'Changes save on your phone right away; tap <b>Save to GitHub</b> to keep them for good. On GitHub the log is saved scrambled, so only someone with your passcode can read it.')+'</p></div><div class="intro-btns"><button class="btn primary" id="quick-go" aria-expanded="'+!!state.quick+'">+ Log a purchase</button><button class="btn" id="newshow">+ Log a card show</button></div></div>';
   if(state.quick) h += '<div class="quick"><label class="f" style="margin-bottom:10px">Card show<select id="quick-show"><option value="__new">New card show today ('+fmtDate(todayStr())+')</option>'+sortedShows(false).slice(0,25).map(function(sh){ return '<option value="'+esc(sh.id)+'"'+(sh.date===todayStr()?' selected':'')+'>'+esc(sh.name||"Card show")+' · '+fmtDate(sh.date)+'</option>'; }).join("")+'</select></label><div id="quick-f"></div></div>';
-  if(!logStorageOk) h += '<p class="notice">This browser is blocking storage for the site, so unsaved changes are lost if you close it. Tap Save to GitHub before leaving.</p>';
+  if(!logStorageOk) h += '<p class="notice">This browser is blocking storage for the site, so unsaved changes are lost if you close it. '+(CM?'Wait for “Synced” before leaving.':'Tap Save to GitHub before leaving.')+'</p>';
   if(state.notice) h += '<p class="notice" role="status">'+esc(state.notice)+'</p>';
-  h += backupPanelHtml();
+  if(CLOUD && !CM) h += '<div class="notice cl-off"><span>Cloud saving is ready: no more Save to GitHub.</span><button class="btn primary" id="cl-go">Sign in</button></div>';
+  h += backupPanelHtml()+peopleHtml();
   if(!LOG.shows.length){
     h += '<div class="empty log-empty"><b>No card shows logged yet.</b><br>Tap <b>Log a card show</b>, add the cards you bought and what they sold for, and your profit, money per hour and chart show up here.<br><span class="sub">Tip: on a card page, <b>Add to Profit Log</b> logs the card you just scanned.</span></div>';
   } else {
     h += '<div class="seg log-tabs" role="tablist" aria-label="Profit log views">'+[["overview","Overview"],["breakdowns","Breakdowns"],["accuracy","Price accuracy"]].map(function(x){ return '<button role="tab" data-ltab="'+x[0]+'" aria-pressed="'+(tab===x[0])+'" aria-selected="'+(tab===x[0])+'">'+x[1]+'</button>'; }).join("")+'</div>';
     h += tab==="breakdowns" ? logBreakdowns() : tab==="accuracy" ? vendorPctHtml()+logAccuracy() : logOverview(t);
   }
-  h += '<div class="log-lockrow"><button class="btn ghost" id="loglock">🔒 Lock on this device</button></div>';
-  h += '<div class="bk-foot"><span class="sub">Backup: '+(LOG.lastBackup ? 'last saved '+fmtDate(LOG.lastBackup) : 'never saved')+'</span><button class="btn ghost" id="bk-save">Save backup</button><button class="btn ghost" id="bk-restore">Restore</button></div>';
+  h += '<div class="log-lockrow">'+(CM && CL.owner ? '<button class="btn ghost" id="cl-ppl">👥 Friends and family</button>' : '')+'<button class="btn ghost" id="loglock">'+(CM ? 'Sign out on this device' : '🔒 Lock on this device')+'</button></div>';
+  h += '<div class="bk-foot"><span class="sub">Backup: '+(LOG.lastBackup ? 'last saved '+fmtDate(LOG.lastBackup) : 'never saved')+'</span><button class="btn ghost" id="bk-save">Save backup</button><button class="btn ghost" id="bk-restore">Restore</button>'+(CM ? '<button class="btn ghost" id="cl-old">Older versions</button>' : '')+'</div>';
   root.innerHTML = h;
   document.getElementById("quick-go").addEventListener("click", function(){ state.quick = !state.quick; render(true); var n = root.querySelector("#quick-f .fnd-q"); if(n) n.focus(); });
   if(state.quick) finder(document.getElementById("quick-f"), {add:function(e){ var v = document.getElementById("quick-show").value, sh = v==="__new" ? newShow() : showById(v); state.quick = false; addEntry(sh, e); }});
   bindActs();
   document.getElementById("newshow").addEventListener("click", function(){ var sh = newShow(); goLog(sh.id); });
-  bindBackup();
-  document.getElementById("loglock").addEventListener("click", function(){
+  bindBackup(); bindCloud();
+  document.getElementById("loglock").addEventListener("click", function(){ if(CM) return signOut();
     if(pendingCount() && !confirm("You have changes not on GitHub yet. They stay on this phone and come back when you unlock. Lock now?")) return; lockLog(); });
   var vp = document.getElementById("s-vendor"); if(vp) vp.addEventListener("change", function(){ var v = Number(vp.value);
     if(v > 0 && v <= 100){ if(window.CCSVENDOR) window.CCSVENDOR(v); else save("ccs.settings", Object.assign(load("ccs.settings", {}) || {}, {vendor:v})); } render(true); });
@@ -660,7 +811,7 @@ function renderShow(){
   h += '</div>';
   var nlen = (sh.notes||"").length;
   h += '<section class="block"><h3>Notes</h3><textarea id="snotes" class="snotes" maxlength="'+NOTES_MAX+'" rows="6" placeholder="Your thoughts on this show: how it went, vendors who paid well, cards people were asking for, what to bring next time…">'+esc(sh.notes||"")+'</textarea>'+
-    '<div class="notes-meta sub"><span id="snotes-st">'+(nlen?'Saved on this phone. Tap Save to GitHub to keep it for good.':'Notes save as you type.')+'</span><span id="snotes-n">'+nlen+' / '+NOTES_MAX+'</span></div></section>';
+    '<div class="notes-meta sub"><span id="snotes-st">'+(nlen?savedWord():'Notes save as you type.')+'</span><span id="snotes-n">'+nlen+' / '+NOTES_MAX+'</span></div></section>';
   var vendors = {}; LOG.shows.forEach(function(x){ x.sales.forEach(function(r){ if(r.vendor) vendors[r.vendor.trim()] = 1; }); });
   var bids = []; sh.sales.forEach(function(r){ if(r.batch && bids.indexOf(r.batch)<0) bids.push(r.batch); });
   var condOpts = function(v){ return '<option value="">Not set</option>'+Object.keys(LCONDS).map(function(k){ return '<option value="'+k+'"'+(v===k?' selected':'')+'>'+LCONDS[k]+'</option>'; }).join(""); };
@@ -696,7 +847,7 @@ function renderShow(){
   root.innerHTML = h;
   function redraw(){ saveLog(); var y = window.scrollY; render(); window.scrollTo(0,y); }
   var nt = document.getElementById("snotes"), nst = document.getElementById("snotes-st"), nn = document.getElementById("snotes-n"), ntimer = null;
-  function flushNotes(){ clearTimeout(ntimer); ntimer = null; if(sh.notes !== nt.value){ sh.notes = nt.value.slice(0,NOTES_MAX); saveLog(); } nst.textContent = "Saved on this phone. Tap Save to GitHub to keep it for good."; }
+  function flushNotes(){ clearTimeout(ntimer); ntimer = null; if(sh.notes !== nt.value){ sh.notes = nt.value.slice(0,NOTES_MAX); saveLog(); } nst.textContent = savedWord(); }
   nt.addEventListener("input", function(){ nn.textContent = nt.value.length+" / "+NOTES_MAX; nst.textContent = "Saving…"; clearTimeout(ntimer); ntimer = setTimeout(flushNotes, 600); });
   nt.addEventListener("blur", flushNotes);
   document.getElementById("sback").addEventListener("click", function(){ flushNotes(); goLog(null); });
@@ -741,6 +892,7 @@ function render(keepScroll){
   else if(STATUS==="error"){ root.innerHTML = '<div class="empty">Couldn’t load the profit log: '+esc(ERR)+'<br><button class="btn" id="log-retry" style="margin-top:10px">Try again</button></div>';
     document.getElementById("log-retry").onclick = function(){ STATUS = "loading"; render(); init(); }; }
   else if(STATUS==="locked") renderLock();
+  else if(state.view==="signin") renderSign();
   else if(state.view==="show") renderShow();
   else { state.view = "log"; renderLog(); }
   renderBar();
@@ -750,14 +902,25 @@ function render(keepScroll){
 /* ---------- start ---------- */
 var initP = null;
 function init(){
+  if(CL && CL.code && CL.id){ cloudStart(); render(); tabBadge(); initP = Promise.resolve(); cloudSync(); return initP; }
+  if(CLOUD && !load(KEY_STORE, null)){ STATUS = "locked"; state.view = "lock"; render(); initP = Promise.resolve(); return initP; }
+  return initGitHub(); }
+function initGitHub(){
   initP = fetchLog().then(open).catch(function(e){ STATUS = "error"; ERR = e.message||String(e); })
     .then(function(){ if(STATUS==="locked") state.view = "lock"; render(); tabBadge(); listeners.forEach(function(f){ try{ f(); }catch(e){} }); });
   return initP;
 }
 function boot(){
   root = document.getElementById("log-root"); if(!root) return;
+  var jm = CLOUD && /^#join=([\w-]{16,24})$/i.exec(location.hash);
+  if(jm){ try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){} state.join = jm[1].toUpperCase(); }
   init();
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden && STATUS==="open" && SYNC.sentAt) reloadRemote(); });
+  if(jm) setTimeout(function(){ var t = document.querySelector('.tab[data-v="log"]'); if(t) t.click(); if(CM && CL.code===state.join.replace(/-/g,"")){ state.join = ""; return; }
+    if(STATUS==="open"){ state.view = "signin"; state.signMsg = CM ? "You're signed in as "+CL.name+" here. Signing in with this code switches to the other log." : ""; } render(); }, 0);
+  if(CLOUD){ window.addEventListener("online", function(){ if(CM) cloudSync(); });
+    document.addEventListener("visibilitychange", function(){ if(CM && (!document.hidden || pendingCount())) cloudSync(); });
+    setInterval(function(){ if(!CM || document.hidden) return; var v = document.getElementById("v-log"); if(pendingCount() || (v && !v.hidden)) cloudSync(); }, 30000); }
+  document.addEventListener("visibilitychange", function(){ if(!CM && !document.hidden && STATUS==="open" && SYNC.sentAt) reloadRemote(); });
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
@@ -767,6 +930,8 @@ window.CCSLOG = {
   status:function(){ return STATUS; },
   shows:function(){ return STATUS==="open" ? sortedShows(false) : []; },
   catalog:function(){ return loadCatalog().then(function(){ return cardIdx; }); },
+  keepNote:function(){ return CM ? "It syncs by itself." : "Tap Save to GitHub in the Profit tab to keep it for good."; },
+  lockNote:function(){ return CLOUD ? "sign in" : "enter your passcode"; },
   saleName:saleName, saleDone:saleDone, todayStr:todayStr,
   addSale:function(showId, newName, sale){
     if(STATUS!=="open") return null;

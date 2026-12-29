@@ -1,0 +1,12 @@
+{
+  // Cloud saving for the Profit Log. Cloudflare builds this folder every time the repo changes.
+  // The database ID is only an address: nobody can open it without signing in to the Cloudflare account.
+  "name": "ccs-log",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "ccs-log", "database_id": "9f5fc90b-3d18-40ca-ac32-3eb3eecd90aa" }],
+  "triggers": { "crons": ["17 10 * * *"] },
+  "vars": { "SITE": "https://chaundoo.github.io" }
+}
