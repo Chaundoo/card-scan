@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.20.0
+// @version      1.21.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.20.0';
+  const VER = '1.21.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -279,7 +279,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, auto: !!d.auto, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -438,8 +438,8 @@
     return;
   }
 
-  /* ---------- Komp: a slab page you opened yourself. Reads only what's on the screen, only when you tap the button. No automatic reading, no loading of
-     other pages. Card Scan does the sorting out, this just hands over the page's text. ---------- */
+  /* ---------- Komp: one slab page per tap in Card Scan. It reads that page once (by itself when you asked Card Scan to read, or with the button) and
+     never loads other cards. Card Scan does the sorting out, this just hands over the page's text. ---------- */
   if (location.host === 'app.komptcg.com') {
     (async () => {
       const p = await get('pending_komp', null); if (!p || Date.now() - p.at > PENDING_MAX) return; // your own Komp browsing is left alone
@@ -566,11 +566,20 @@
       // sit low on pages without Komp's bottom menu, above the menu where there is one
       const place = () => { const m = [...document.querySelectorAll('a, button, div, span')].some(e => !e.childElementCount && e.textContent === 'Analytics' && e.getBoundingClientRect().top > innerHeight * .75); el.style.bottom = 'calc(env(safe-area-inset-bottom,0px) + ' + (m ? 96 : 12) + 'px)'; };
       let ticks = 0;
+      // you asked Card Scan to read this card: once its page is ready, read it once. Anything off (other number or grade, no sales) and it waits for you
+      let autoDone = false;
+      async function autoRead(wait) {
+        if (!p.auto || autoDone || wait) return; autoDone = true; await set('pending_komp', { ...p, search: false, auto: false }); // a reload won't read again
+        let was = -1; for (let i = 0; i < 30 && onCard(); i++) { await sleep(500); const t = document.body.innerText || '', k = t.lastIndexOf('Previous Sales'), n = k < 0 ? 0 : (t.slice(k).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length;
+          if (/No Recent Sales/i.test(t)) return; if (n && n === was) return readPage(true); was = n; }
+        if (onCard()) say('This page is slow to load. When the sales show, tap Read.');
+      }
       const mode = () => { place(); const c = onCard(); 
         if (c && last && landed && Date.now() - landed > 2500) { landed = 0; if (/No Recent Sales/i.test(document.body.innerText || '')) say('No sales on this one. Go back and tap another copy of your card.'); }
         if (!c && last && !busy && ++ticks % 3 === 0) fade(); // Komp redraws its list as you scroll
         if (c === was) return; was = c; unfade(); landed = c ? Date.now() : 0;
-        if (c) { say(chosen ? 'CCS picked ' + chosen + (regrade ? '. Change Grade to ' + p.grade + ', then tap Read.' : '. Right card? Tap Read.') : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; regrade = false; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
+        const willRead = c && p.auto && !autoDone && !regrade; if (c) autoRead(regrade);
+        if (c) { say(willRead ? (chosen ? 'CCS picked ' + chosen + '. ' : '') + 'Reading it now\u2026' : chosen ? 'CCS picked ' + chosen + (regrade ? '. Change Grade to ' + p.grade + ', then tap Read.' : '. Right card? Tap Read.') : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; regrade = false; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
       mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
       if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
       const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
@@ -580,6 +589,40 @@
           if (go.dataset.do === 'alt') return search(p.alt); if (go.dataset.do === 'again') return search(p.copy);
           try { await navigator.clipboard.writeText(p.copy); go.textContent = 'Copied \u2713'; } catch (e) { say('Type ' + p.copy + ' into Komp\'s search.'); } return;
         }
+        return readPage();
+      };
+      // the sale rows on the page: the smallest box around each date that also holds a price
+      function saleRows() {
+        const D = /^\d{1,2}\/\d{1,2}\/\d{4}$/, out = [];
+        for (const e of document.querySelectorAll('body *')) { if (e.childElementCount || el.contains(e) || !D.test((e.textContent || '').trim()) || !e.getBoundingClientRect().width) continue;
+          let r = e; while (r.parentElement && !/\$\s?\d/.test(r.textContent)) r = r.parentElement;
+          while (r.parentElement && (r.parentElement.textContent.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length === 1 && r.parentElement.textContent.length < 160) r = r.parentElement;
+          if ((r.textContent.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length === 1) out.push(r); }
+        return out.slice(0, 120); }
+      // each sale's own link. Plain links are read as they are; Komp's arrow buttons keep theirs inside the page, so a small script on the page looks there
+      async function saleLinks() {
+        const rows = saleRows(), url = r => { const a = [...r.querySelectorAll('a[href^="http"]')].find(a => !/(^|\.)komptcg\.com$/.test(a.hostname)); return a ? a.href : ''; };
+        let got = rows.map(url);
+        if (rows.length && !got.some(Boolean)) {
+          rows.forEach((r, i) => r.setAttribute('data-ccs-row', i));
+          try { const sc = document.createElement('script'); sc.textContent = '(' + (function () {
+            const BAD = /\.(png|jpe?g|webp|svg|gif)(\?|$)|ebayimg|komptcg/i, SKIP = /^(children|style|ref|key|_owner|return|child|sibling|stateNode)$/;
+            const find = (o, d) => { if (typeof o === 'string') return /^https:\/\/\S+$/.test(o) && !BAD.test(o) ? o : ''; if (!o || typeof o !== 'object' || d < 0 || Array.isArray(o) || o.nodeType || o.$$typeof) return '';
+              for (const k of Object.keys(o).slice(0, 60)) { if (SKIP.test(k)) continue; let v; try { v = o[k]; } catch (e) { continue; } const u = find(v, d - 1); if (u) return u; } return ''; };
+            document.querySelectorAll('[data-ccs-row]').forEach(row => { let u = '';
+              for (const e of [...row.querySelectorAll('*')].reverse().concat(row)) { const k = Object.keys(e).find(k => k.startsWith('__reactFiber$')); let f = k && e[k];
+                for (let n = 0; f && n < 14 && !u; n++, f = f.return) { if (typeof f.type === 'string' && f.stateNode && f.stateNode !== row && f.stateNode.contains && f.stateNode.contains(row)) break; u = find(f.memoizedProps, 3); }
+                if (u) break; }
+              if (u) row.setAttribute('data-ccs-link', u); }); }).toString() + ')()';
+            document.documentElement.appendChild(sc); sc.remove(); } catch (e) { /* the page doesn't allow it: no links, the sales still come through */ }
+          got = rows.map(r => r.getAttribute('data-ccs-link') || ''); rows.forEach(r => { r.removeAttribute('data-ccs-row'); r.removeAttribute('data-ccs-link'); });
+        }
+        // the same address on several rows isn't a sale's own link
+        const many = {}; got.forEach(u => { if (u) many[u] = (many[u] || 0) + 1; });
+        return rows.map((r, i) => [r.innerText || r.textContent, got[i]]).filter(([, u]) => u && many[u] < 3); }
+      // back to Card Scan: closing this tab returns you to the one that opened it
+      async function goBack() { if (typeof GM === 'undefined' || typeof GM.closeTab !== 'function') return; await sleep(900); try { await GM.closeTab(); } catch (e) { /* stay here, the box already says it's done */ } }
+      async function readPage(auto) {
         const grab = () => { let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end); if (from < 0) return '';
           t = t.slice(from); const stop = t.indexOf('Japanese Listings'); return t.slice(0, stop > 0 ? Math.min(stop, 20000) : 20000); };
         const count = t => (t.slice(t.lastIndexOf('Previous Sales')).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length;
@@ -594,16 +637,18 @@
           for (let k = 0; k < 12 && n <= was; k++) { await sleep(250); n = count(grab()); } if (n <= was) break; }
         } finally { reading = false; }
         if (!onCard()) return; await sleep(200); t = grab() || t; n = count(t); more = texts(MORE)[0];
-        // links of the sales that have one, matched up by their row's text
-        const links = []; for (const a of document.querySelectorAll('a[href*="ebay."]')) { let r = a; for (let i = 0; i < 6 && r && !/\d+\/\d+\/\d{4}/.test(r.innerText || ''); i++) r = r.parentElement; const x = r && (r.innerText || ''); if (x && x.length < 120 && /\d+\/\d+\/\d{4}/.test(x)) links.push([x, a.href.split('?')[0]]); if (links.length > 150) break; }
+        const links = await saleLinks();
         const all = await get('results', {}); for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
         all[p.key + '|komp'] = { text: t, links, at: Date.now(), via: 'helper', url: location.href };
         await set('results', all); await set('rev', Date.now());
-        say(n + ' sale' + (n === 1 ? '' : 's') + ' sent to CCS \u2713 Go back to that tab.' + (more ? ' (The newest ones: Komp has more.)' : '')); go.textContent = 'Read again';
+        say(n + ' sale' + (n === 1 ? '' : 's') + ' sent to CCS \u2713 ' + (p.auto && n ? 'Taking you back\u2026 If it stays here, switch to the CCS tab.' : 'Go back to that tab.' + (more ? ' (The newest ones: Komp has more.)' : ''))); go.textContent = 'Read again';
+        if (p.auto && n) await goBack();
       };
     })();
     return;
   }
+
+  if (/[?&]ccsView=1/.test(location.search)) return; // an eBay search opened only to look at one sale
 
   /* ---------- floating panel on TCGplayer / eBay ---------- */
   const box = document.createElement('div');
