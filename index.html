@@ -350,7 +350,7 @@ html.phone .helper-chip{font-size:13px;justify-content:center}
 #sp-stabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 html.phone #sp-stabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 .art.sq{aspect-ratio:1/1;background:#fff}
-#sp-view .cardhead .art{width:120px}
+#sp-view .tile.pic .art{display:flex;align-items:center;justify-content:center}#sp-view .tile.pic .art img{max-height:230px;object-fit:contain}
 .tab.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .tab .count{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--gold);color:#1b1400;font-size:11px;margin-left:3px}
 /* common */
@@ -414,7 +414,8 @@ html.phone .sw-nav{display:none}
 .tile select{border:0;background:transparent;color:var(--ink);font:700 15.5px var(--body);padding:0;width:100%;text-overflow:ellipsis}
 .tile.pic{grid-row:span 3;padding:10px;align-items:center}.tile.pic .art{width:100%;max-width:190px;background:transparent;border-radius:8px}.tile.pic .art img{width:100%;height:auto;border-radius:8px;display:block}
 .tiles.wide .tile{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px}.tiles.wide .tile select{text-align:right;text-align-last:right}
-#card-view>.chead{background:none;border:0;padding:0}
+#card-view>.chead,#sp-view>.chead{background:none;border:0;padding:0}
+.sales.left table.t th,.sales.left table.t td{text-align:left}.sales.left table.t th.r,.sales.left table.t td.r{text-align:right}.sales.left td:first-child,.sales.left th:first-child{padding-left:12px}.sales.left td:last-child,.sales.left th:last-child{padding-right:12px}
 .vbox{border:1px solid var(--line);border-radius:14px;padding:2px 14px;margin:0 0 14px}
 .vr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.vr:first-child{border-top:0}
 .vr span{color:var(--muted);font-size:14px}.vr small{display:block;font-size:11.5px;opacity:.85}.vr b{font-size:16px;font-variant-numeric:tabular-nums;text-align:right}
@@ -539,7 +540,8 @@ html.desk #root{max-width:1240px;padding:0 24px 60px}
 .ctable tr[data-cc]{cursor:pointer}
 .searchset{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 .searchset summary{font-weight:700;font-size:14px;cursor:pointer}
-.readbar .when{flex:1 1 40px;min-width:0;line-height:1.3}.readbar .when:empty{display:none}
+.readbar .when{flex:1 1 90px;min-width:0;line-height:1.3}.readbar .when:empty{display:none}
+html.desk #sp-view:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:auto 1fr;gap:0 20px;align-items:start}html.desk #sp-view>.comps{grid-column:2;grid-row:1/span 2}html.desk #sp-view>.chead,html.desk #sp-view>#sp-log{grid-column:1}
 html.desk #card-view.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:0 20px;align-items:start}
 html.desk #recent{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 html.desk #v-log .log-tiles b{font-size:26px}
@@ -703,9 +705,11 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     <div id="sp-view" hidden>
       <div class="panel chead">
         <button class="btn sm" id="sp-back" style="margin-bottom:10px">← Sealed search</button>
-        <div class="cardhead">
-          <div class="art sq" id="sp-art"></div>
-          <div style="min-width:0;flex:1"><h2 id="sp-name"></h2><div class="sub" id="sp-set"></div></div>
+        <div class="tiles">
+          <div class="tile pic"><div class="art" id="sp-art"></div></div>
+          <div class="tile"><span>Product</span><h2 id="sp-name"></h2></div>
+          <div class="tile"><span>Set</span><b id="sp-set"></b></div>
+          <div class="tile"><span>Language</span><b id="sp-lng"></b></div>
         </div>
       </div>
       <div class="panel comps src">
@@ -3015,7 +3019,7 @@ function openSealed(r){
   SEALED.tab='tcg';$('#sp-search').hidden=true;$('#sp-view').hidden=false;
   const p=SEALED.prod;
   $('#sp-art').innerHTML=sImg(p.pid,true);$('#sp-name').textContent=p.name;
-  $('#sp-set').textContent=[p.set,p.lang==='ja'?'Japanese':'English','Sealed'].filter(Boolean).join(' · ');
+  $('#sp-set').textContent=p.set||'–';$('#sp-lng').textContent=p.lang==='ja'?'Japanese':'English';S_SHOW.clear();
   $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();sRenderLog();window.scrollTo(0,0)}
 function sCloseView(){$('#sp-view').hidden=true;$('#sp-search').hidden=false;if(!$('#sp-q-in').value.trim())sRenderRecent()}
 // eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC).
@@ -3101,24 +3105,28 @@ const S_HINT={tcgList:'Every TCGplayer seller listing this product right now, ch
   ebaySold:'Sealed copies that actually sold on eBay. Empty or opened boxes, graded cards, single cards, lots, cases, other languages and other product types (a pack when you picked a box…) are left out, each with the reason.',
   ebayList:'Cheapest Buy It Now listings right now: the ceiling a buyer would pay.'};
 function sRenderSrc(s){const el=$('#sp-src-'+s);const d=sDataOf(s);const rs=s==='tcgList'?'tcg':s,isT=rs==='tcg';
-  const body=!d?`<p class="xi">${esc(S_HINT[s])}</p>`:s==='tcg'?sTcgTable(d):s==='tcgList'?sTcgListTable(d):sEbayTable(d,s);
+  const body=!d?`<p class="xi">${esc(S_HINT[s])}</p>`:s==='tcg'?sTcgTable(d):s==='tcgList'?sTcgListTable(d):'';
   const vs=s==='ebaySold'&&d&&sFilter(d.items).list.length?`<div class="seg viewseg"><button class="on">List</button><button data-sw="sealed">▶ Slideshow</button></div>`:'';
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-sread="${rs}" ${ebBusy(sKey(),s)?'disabled':''}>${ebBusy(sKey(),s)?'Reading eBay…':d?'↻ Read again':esc(S_SRC[s].btn)}</button>${!isT&&ebOn()?`<button class="btn" data-ebopen="${s}" title="Open this eBay search in its own tab">Open eBay</button>`:''}<button class="btn" data-spaste="${rs}">Paste</button>
    <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':''):''}</span></div>
    <p class="xi">${isT&&fastOn()&&!fastPaused()?'Reads in the background, no new tab.':!isT&&ebOn()?ebHint():'Opens the page in a new tab; the helper reads it and sends the numbers back here.'} <b>Paste</b> takes text you copied from the page. Numbers stay on this phone for 24 hours.${s==='ebaySold'||s==='ebayList'?' Listings that are left out each say why; ＋ Count it adds one back.':''}</p>
-   <div class="paste" hidden><textarea rows="4" placeholder="On the ${isT?'TCGplayer':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${rs}">Use pasted text</button></div></div>${vs}${body}`;tidyInfo(el,'is-'+s)}
+   <div class="paste" hidden><textarea rows="4" placeholder="On the ${isT?'TCGplayer':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${rs}">Use pasted text</button></div></div>${body}${d&&!isT?sEbayTable(d,s,vs):''}`;tidyInfo(el,'is-'+s)}
 function sTcgListTable(d){const all=(d.listings||[]).filter(r=>r.price>0).slice().sort((a,b)=>sTot(a)-sTot(b));
   if(!all.length)return `<p class="note">${d.sealed?'Nobody has this listed on TCGplayer right now.':'No listings came through. Update the helper (red dot on the Helper button) and tap Read again.'}</p>`;
   const pr=all.map(sTot),units=all.reduce((a,r)=>a+(r.qty||1),0),low3=pr.slice(0,3);
   const tot=d.listingTotal&&d.listingTotal>all.length?d.listingTotal:all.length;
   const sales=sTcgRows(d),last=sales[0];
-  let h=`<table class="t ctable"><tr><th>Listings</th><th class="r">Cheapest</th><th class="r">Avg of 3 cheapest</th><th class="r">Median listed</th></tr>
-   <tr><td class="c"><b>${tot}</b>${units>all.length?`<div class="sub">${units}${tot>all.length?'+':''} for sale</div>`:''}</td><td class="r"><b>${money(pr[0])}</b><div class="sub">with ship</div></td><td class="r">${money(low3.reduce((a,b)=>a+b,0)/low3.length)}</td><td class="r">${money(median(pr))}</td></tr></table>`;
-  h+=`<p class="note">${last?`Last TCGplayer sale: <b>${money(last.price)}</b> on ${esc(last.date)}${sales.length<3?' (very few sales, so lean on the listings)':''}.`:'<b>No TCGplayer sales on record</b>, so these listings are the best read on value.'}${d.market!=null?` Market price: <b>${money(d.market)}</b>.`:''} Prices include shipping.</p>`;
+  let h=vbox([['Cheapest listing',money(pr[0]),'with shipping'],['Average of 3 cheapest',pr.length>=3?money(mean(low3)):''],['Median asking',money(median(pr)),tot+' listing'+(tot===1?'':'s')+(units>all.length?' · '+units+(tot>all.length?'+':'')+' for sale':'')],
+    ['Last sold',last?money(last.price):'',last?esc(last.date)+(sales.length<3?' · few sales, so lean on listings':''):''],['TCGplayer market price',d.market!=null?money(d.market):'']]);
+  if(!last)h+='<p class="note" style="margin:0 0 10px"><b>No TCGplayer sales on record</b>, so these listings are the best read on value.</p>';
   if(last&&pr[0]>last.price*1.25)h+=`<p class="msg info" style="margin:6px 0">The cheapest listing is ${Math.round((pr[0]/last.price-1)*100)}% above the last sale: sellers are asking more now.</p>`;
-  h+=`<table class="t" style="margin-top:8px"><tr><th>Seller</th><th class="r">Qty</th><th class="r">Price + ship</th></tr>${all.map(r=>`<tr><td><div class="ttl">${esc(r.seller||'Seller')}</div>${r.title?`<div class="sub">${esc(r.title)}</div>`:''}${r.direct?'<div class="sub">TCGplayer Direct</div>':''}</td><td class="r">${esc(r.qty||1)}</td><td class="r"><b>${money(sTot(r))}</b>${r.ship?`<div class="sub">${money(r.price)} + ${money(r.ship)}</div>`:'<div class="sub">free ship</div>'}</td></tr>`).join('')}</table>`;
+  h+=sBox('tcgList','Listings',(tot>all.length?all.length+' of '+tot:all.length)+' read','<tr><th>Seller</th><th class="r">Qty</th><th class="r">Price</th></tr>',all.map(r=>`<tr><td><div class="ttl">${esc(r.seller||'Seller')}</div>${r.title?`<div class="sub">${esc(r.title)}</div>`:''}${r.direct?'<div class="sub">TCGplayer Direct</div>':''}</td><td class="r">${esc(r.qty||1)}</td><td class="r"><b>${money(sTot(r))}</b>${r.ship?`<div class="sub">${money(r.price)} + ${money(r.ship)}</div>`:'<div class="sub">free ship</div>'}</td></tr>`),'left');
   if(tot>all.length)h+=`<p class="note">Showing the ${all.length} cheapest of ${tot}. <a href="${esc(sLinks().tcg)}" target="_blank" rel="noopener">See all on TCGplayer ↗</a></p>`;
   return h}
+// a boxed table that starts with 10 rows
+const S_SHOW=new Map();
+function sBox(id,title,side,head,rows,cls){const n=S_SHOW.get(id)||10,more=rows.length-n;
+  return `<div class="shead"><h3>${title}</h3><span class="sub">${side}</span></div><div class="sales ${cls||''}"><table class="t">${head}${rows.slice(0,n).join('')}</table>${rows.length>10?`<div class="more"><button data-smore="${id}" data-n="10" ${n<=10?'style="visibility:hidden"':''}>Show less</button>${more>0?`<button data-smore="${id}" data-n="${n+10}">Show ${Math.min(10,more)} more</button><button data-smore="${id}" data-n="999">Show all</button>`:'<span></span>'}</div>`:''}</div>`}
 function sTcgTable(d){
   const rows=sTcgRows(d),lst=(d.listings||[]).filter(r=>r.price>0).slice().sort((a,b)=>sTot(a)-sTot(b));
   const now=Date.now(),r30=rows.filter(r=>{const t=saleTime(r.date);return t&&now-t<=30*864e5});
@@ -3126,22 +3134,22 @@ function sTcgTable(d){
   let h='';const u=String(d.url||'');
   if(u)h+=`<p class="xi">Read from: <a href="${esc(u)}" target="_blank" rel="noopener" style="font-weight:700">${esc(d.title||('TCGplayer product '+SEALED.prod.pid))} ↗</a></p>`;
   if(!d.sealed&&rows.some(r=>/near mint|lightly|moderately|heavily|damaged/i.test(r.cond)))h+='<p class="msg bad" style="margin:0 0 8px">These sales have card conditions (NM, LP…), so this looks like a single card\'s page, not this sealed product.</p>';
-  h+=`<table class="t ctable"><tr><th>Sales</th><th class="r">Median sold</th><th class="r">Last 30 days</th><th class="r">Last sold</th><th class="r">Cheapest listed</th></tr>
-   <tr><td class="c"><b>${rows.length||'—'}</b></td><td class="r"><b>${md!=null?money(md):'—'}</b></td><td class="r">${m30!=null?money(m30)+`<div class="sub">${r30.length} sales</div>`:'—'}</td><td class="r">${rows.length?money(rows[0].price)+`<div class="sub">${esc(rows[0].date)}</div>`:'—'}</td><td class="r">${lo!=null?money(lo)+'<div class="sub">with ship</div>':'—'}</td></tr></table>`;
-  if(d.market!=null)h+=`<p class="note">TCGplayer market price: <b>${money(d.market)}</b></p>`;
+  h+=vbox([['Median sold',md!=null?money(md):'',rows.length+' sale'+(rows.length===1?'':'s')],['Last 30 days',m30!=null?money(m30):'','median of '+r30.length+' sales'],['Average of last 3 sales',rows.length>=3?money(mean(rows.slice(0,3).map(r=>r.price))):''],
+    ['Last sold',rows.length?money(rows[0].price):'',rows.length?esc(rows[0].date):''],['TCGplayer market price',d.market!=null?money(d.market):''],['Cheapest listing',lo!=null?money(lo):'','with shipping']]);
   if(m30!=null&&md!=null&&m30>md*1.1)h+=`<p class="msg info" style="margin:6px 0">Recent sales are running ${Math.round((m30/md-1)*100)}% above the overall median: the price is climbing.</p>`;
-  if(rows.length)h+=`<details style="margin-top:8px"><summary>All ${rows.length} sales</summary><table class="t" style="margin-top:6px"><tr><th>Date</th><th>Cond</th><th class="r">Qty</th><th class="r">Price</th></tr>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.cond||'Unopened')}${r.note?`<div class="sub">${esc(r.note)}</div>`:''}</td><td class="r">${esc(r.qty||1)}</td><td class="r"><b>${money(r.price)}</b></td></tr>`).join('')}</table></details>`;
+  const cd=rows.some(r=>r.cond&&!/^(unopened|new)$/i.test(r.cond)||r.note);
+  if(rows.length)h+=sBox('tcg','Previous sales',rows.length+' read',`<tr><th>Price</th>${cd?'<th>Condition</th>':''}<th>Qty</th><th>Date</th></tr>`,rows.map(r=>`<tr><td><b>${money(r.price)}</b></td>${cd?`<td>${esc(r.cond||'Unopened')}${r.note?`<div class="sub">${esc(r.note)}</div>`:''}</td>`:''}<td>${esc(r.qty||1)}</td><td class="sub" style="white-space:nowrap">${esc(r.date)}</td></tr>`));
   else h+='<p class="note">No sales came through. Tap Read again, or open TCGplayer and use Paste.</p>';
   if(!rows.length&&lst.length)h+=`<p class="msg info" style="margin:6px 0">No sales on record. Check the <button class="lnk" data-sstab="tcgList">TCG listings</button> tab for what sellers are asking.</p>`;
-  if(lst.length)h+=`<details style="margin-top:8px"><summary>${lst.length} cheapest listings</summary><table class="t" style="margin-top:6px"><tr><th>Seller</th><th class="r">Price + ship</th></tr>${lst.map(r=>`<tr><td class="sub">${esc(r.seller||'')}</td><td class="r"><b>${money(sTot(r))}</b>${r.ship?`<div class="sub">${money(r.price)} + ${money(r.ship)}</div>`:''}</td></tr>`).join('')}</table></details>`;
   return h}
-function sEbayTable(d,s){const items=d.items||[];boApply(items);if(!items.length)return '<p class="note">No listings came through. Edit the eBay search words below if the search was too narrow.</p>';
+function sEbayTable(d,s,vs){const items=d.items||[];boApply(items);if(!items.length)return '<p class="note">No listings came through. Edit the eBay search words below if the search was too narrow.</p>';
   const f=sFilter(items);const pr=f.list.map(sTot);
   const head=`<tr><th></th><th>Title</th>${s==='ebaySold'?'<th>Sold</th>':''}<th class="r">Price</th></tr>`;
   const row=(r,why)=>`<tr class="${why?'dim':''}"><td>${r.img?`<img class="thumb" loading="lazy" src="${esc(r.img)}" alt="">`:''}</td><td><div class="ttl">${r.url?`<a href="${esc(itemUrl(r.url))}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}</div>${r.bo?'<div class="sub" style="color:var(--gold-ink)">Best offer accepted: real price may be lower</div>':''}${why?`<div class="why">${esc(why)}</div>${f.ov[sOvId(r)]?`<button class="lnk" data-sov="${esc(sOvId(r))}">undo</button>`:`<button class="lnk" data-sov="${esc(sOvId(r))}" data-v="in">＋ Count it</button>`}`:f.ov[sOvId(r)]==='in'?`<div class="sub">Counted by you · <button class="lnk" data-sov="${esc(sOvId(r))}">undo</button></div>`:`<button class="lnk sub" data-sov="${esc(sOvId(r))}" data-v="out">Don't count</button>`}</td>${s==='ebaySold'?`<td class="sub" style="white-space:nowrap">${esc(shortDate(r.date))}</td>`:''}<td class="r"><b>${money(r.price)}</b>${r.ship?`<div class="sub">+${money(r.ship)}</div>`:''}</td></tr>`;
-  const sum=pr.length?(s==='ebaySold'?`<table class="t ctable"><tr><th>Sold</th><th class="r">Median</th><th class="r">Low</th><th class="r">High</th><th class="r">Last sold</th></tr><tr><td class="c"><b>${pr.length}</b></td><td class="r"><b>${money(median(pr))}</b></td><td class="r">${money(Math.min(...pr))}</td><td class="r">${money(Math.max(...pr))}</td><td class="r">${money(sTot(f.list[0]))}<div class="sub">${esc(shortDate(f.list[0].date))}</div></td></tr></table>`
-    :`<table class="t ctable"><tr><th>Listed</th><th class="r">Cheapest</th><th class="r">Median</th></tr><tr><td class="c"><b>${pr.length}</b></td><td class="r"><b>${money(Math.min(...pr))}</b></td><td class="r">${money(median(pr))}</td></tr></table>`)+'<p class="note">Prices include shipping.</p>':'';
-  return `${sum}${f.list.length?`<table class="t">${head}${f.list.map(r=>row(r,'')).join('')}</table>`:'<p class="note">None of these match the product closely enough. Check the left-out list below, or edit the eBay search words.</p>'}
+  const last3=f.list.slice().sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,3).map(sTot);
+  const sum=pr.length?vbox(s==='ebaySold'?[['Median sold',money(median(pr)),pr.length+' counted, with shipping'],['Average of last 3 sales',pr.length>=3?money(mean(last3)):''],['Range',money(Math.min(...pr))+' – '+money(Math.max(...pr))],['Last sold',money(last3[0]),esc(shortDate(f.list.slice().sort((a,b)=>new Date(b.date)-new Date(a.date))[0].date))]]
+    :[['Cheapest listing',money(Math.min(...pr)),pr.length+' counted, with shipping'],['Median asking',money(median(pr))]]):'';
+  return `${sum}${vs||''}${f.list.length?sBox(s,s==='ebaySold'?'Previous sales':'Listings',f.list.length+' counted',head,f.list.map(r=>row(r,'')),'left'):'<p class="note">None of these match the product closely enough. Check the left-out list below, or edit the eBay search words.</p>'}
     ${f.out.length?`<details style="margin-top:8px"><summary class="sub">${f.out.length} left out</summary><table class="t" style="margin-top:6px">${head}${f.out.map(([r,w])=>row(r,w)).join('')}</table></details>`:''}`}
 function sRead(s,forceTab){const p=SEALED.prod;if(!p)return;const k=sKey(),L=sLinks(),url=L[s];
   if(s!=='tcg'&&!forceTab&&ebOn()&&!ebPaused()){if(!ebBusy(k,s))ebStart(k,s,url,()=>sRenderSrc(s));return}
@@ -3161,6 +3169,7 @@ function sealedGot(k,s,cur){if(s==='tcg'&&SEALED.wait&&SEALED.wait.k===k)SEALED.
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(d&&d.ccs==='fastFail'&&String(d.key||'').startsWith('sealed:'))sFastFailed(d.key,d.error||'error')});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sstab]');if(!b||!b.closest('#v-sealed'))return;SEALED.tab=b.dataset.sstab;sRenderTabs()});
 $('#sp-view').addEventListener('click',e=>{const t=e.target;
+  const sm=t.closest('[data-smore]');if(sm){S_SHOW.set(sm.dataset.smore,+sm.dataset.n);sRenderSrc(sm.dataset.smore);return}
   const rd=t.closest('[data-sread]');if(rd){sRead(rd.dataset.sread);return}
   const ps=t.closest('[data-spaste]');if(ps){const p=ps.closest('.spane').querySelector('.paste');p.hidden=!p.hidden;return}
   const pr=t.closest('[data-sparse]');if(pr){const s=pr.dataset.sparse;const txt=pr.closest('.spane').querySelector('textarea').value;
