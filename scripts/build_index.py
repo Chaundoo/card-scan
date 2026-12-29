@@ -60,6 +60,8 @@ so = ort.SessionOptions(); so.intra_op_num_threads = os.cpu_count() or 4
 sess = ort.InferenceSession(model_path, so, providers=['CPUExecutionProvider'])
 
 def fetch_img(path):
+    m = re.search(r'tcgplayer\.com/product/(\d+)_', path)
+    if m: path = 'tcg:' + m.group(1)  # try every size TCGplayer has
     if path.startswith('tcg:'):
         for size in ('_400w.jpg', '_in_1000x1000.jpg', '_200w.jpg'):
             r = get(f'https://tcgplayer-cdn.tcgplayer.com/product/{path[4:]}{size}', tries=3)
@@ -161,7 +163,7 @@ def tcg_english(cards):
             if b.isdigit() and counts(c) and b.lstrip('0') not in counts(c): continue
             sc = 2 * len(mine & swords(g)) + (1 if not re.search(r'[(\[]', r[1]) else 0) - (3 if TE_SKIP.search(g) else 0)
             if best is None or sc > best[0]: best = (sc, r[0])
-        if best and best[0] > 0: c['image'] = f'https://tcgplayer-cdn.tcgplayer.com/product/{best[1]}_200w.jpg'; filled += 1
+        if best and best[0] >= 0: c['image'] = f'https://tcgplayer-cdn.tcgplayer.com/product/{best[1]}_200w.jpg'; filled += 1
     out = []
     for r in rows.values():
         g = G.get(str(r[3]), ''); a, b = (str(r[2]).split('/') + [''])[:2]; k = tkey(r[1])
