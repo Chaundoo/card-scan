@@ -130,7 +130,7 @@ function syncSummary(){ var s = pendingCount(); return s+" card show"+(s===1?"":
    When CLOUD holds the address of the service in /cloud, a signed-in phone saves there by itself instead of through GitHub.
    Everything is still kept on the phone first, so the log opens and takes changes with no signal and catches up later.
    Two phones changing the same card show are merged item by item, so neither one's changes are lost. */
-var CLOUD = "", CLOUD_STORE = "ccs.cloud";
+var CLOUD = "https://ccs-log.riotgaming420.workers.dev", CLOUD_STORE = "ccs.cloud";
 var CL = CLOUD ? load(CLOUD_STORE, null) : null, CM = false; // CL: who is signed in and the last copy from the cloud. CM: this phone is using it
 var csync = {busy:null, again:false, err:"", timer:null, last:0};
 function cloudApi(method, path, body, code){
