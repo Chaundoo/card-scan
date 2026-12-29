@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.21.0
+// @version      1.22.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.21.0';
+  const VER = '1.22.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -599,27 +599,33 @@
           while (r.parentElement && (r.parentElement.textContent.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length === 1 && r.parentElement.textContent.length < 160) r = r.parentElement;
           if ((r.textContent.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length === 1) out.push(r); }
         return out.slice(0, 120); }
-      // each sale's own link. Plain links are read as they are; Komp's arrow buttons keep theirs inside the page, so a small script on the page looks there
+      // each sale's own link and where it sold. Komp's phone page opens a sale from its table's own list, so a small script on the page reads that list
+      // and pairs it with the rows showing (same price, same day). Plain links are read as they are
       async function saleLinks() {
-        const rows = saleRows(), url = r => { const a = [...r.querySelectorAll('a[href^="http"]')].find(a => !/(^|\.)komptcg\.com$/.test(a.hostname)); return a ? a.href : ''; };
-        let got = rows.map(url);
-        if (rows.length && !got.some(Boolean)) {
+        const rows = saleRows(), url = r => { const a = [r.closest('a[href^="http"]'), ...r.querySelectorAll('a[href^="http"]')].find(a => a && !/(^|\.)komptcg\.com$/.test(a.hostname)); return a ? a.href : ''; };
+        let src = rows.map(() => ''), got = rows.map(url);
+        if (rows.length) {
           rows.forEach((r, i) => r.setAttribute('data-ccs-row', i));
           try { const sc = document.createElement('script'); sc.textContent = '(' + (function () {
-            const BAD = /\.(png|jpe?g|webp|svg|gif)(\?|$)|ebayimg|komptcg/i, SKIP = /^(children|style|ref|key|_owner|return|child|sibling|stateNode)$/;
-            const find = (o, d) => { if (typeof o === 'string') return /^https:\/\/\S+$/.test(o) && !BAD.test(o) ? o : ''; if (!o || typeof o !== 'object' || d < 0 || Array.isArray(o) || o.nodeType || o.$$typeof) return '';
-              for (const k of Object.keys(o).slice(0, 60)) { if (SKIP.test(k)) continue; let v; try { v = o[k]; } catch (e) { continue; } const u = find(v, d - 1); if (u) return u; } return ''; };
-            document.querySelectorAll('[data-ccs-row]').forEach(row => { let u = '';
-              for (const e of [...row.querySelectorAll('*')].reverse().concat(row)) { const k = Object.keys(e).find(k => k.startsWith('__reactFiber$')); let f = k && e[k];
-                for (let n = 0; f && n < 14 && !u; n++, f = f.return) { if (typeof f.type === 'string' && f.stateNode && f.stateNode !== row && f.stateNode.contains && f.stateNode.contains(row)) break; u = find(f.memoizedProps, 3); }
-                if (u) break; }
-              if (u) row.setAttribute('data-ccs-link', u); }); }).toString() + ')()';
+            const isSales = v => Array.isArray(v) && v[0] && typeof v[0] === 'object' && 'sell_price' in v[0] && 'sell_date' in v[0];
+            const rows = [...document.querySelectorAll('[data-ccs-row]')]; let list = null;
+            for (const e of [...rows[0].querySelectorAll('*'), rows[0]]) { const k = Object.keys(e).find(k => k.startsWith('__reactFiber$')); let f = k && e[k];
+              for (let n = 0; f && n < 80 && !list; n++, f = f.return) { const p = f.memoizedProps; if (p && typeof p === 'object') { if (isSales(p.sales)) list = p.sales; else for (const q of Object.keys(p)) if (q !== 'children' && isSales(p[q])) { list = p[q]; break; } } }
+              if (k) break; }
+            if (!list) return;
+            const day = s => { const m = String(s).match(/(\d{4})-(\d\d)-(\d\d)/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5 : NaN; }, used = new Set(), done = new Set();
+            const R = rows.map(r => { const t = r.textContent, m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), p = t.match(/\$\s?([\d,]+(?:\.\d{1,2})?)/); return m && p ? { r, d: Date.UTC(+m[3], m[1] - 1, +m[2]) / 864e5, p: parseFloat(p[1].replace(/,/g, '')) } : null; });
+            for (const gap of [0, 1]) for (const x of R) { if (!x || done.has(x)) continue; // auction houses can show a day earlier than the time Komp stores
+              const s = list.find(s => s && !used.has(s) && Math.abs(Number(s.sell_price) - x.p) < .006 && Math.abs(day(s.sell_date) - x.d) <= gap); if (!s) continue;
+              used.add(s); done.add(x); if (/^https:\/\//.test(s.url || '')) x.r.setAttribute('data-ccs-link', s.url); if (s.source) x.r.setAttribute('data-ccs-src', String(s.source)); }
+          }).toString() + ')()';
             document.documentElement.appendChild(sc); sc.remove(); } catch (e) { /* the page doesn't allow it: no links, the sales still come through */ }
-          got = rows.map(r => r.getAttribute('data-ccs-link') || ''); rows.forEach(r => { r.removeAttribute('data-ccs-row'); r.removeAttribute('data-ccs-link'); });
+          got = rows.map((r, i) => got[i] || r.getAttribute('data-ccs-link') || ''); src = rows.map(r => r.getAttribute('data-ccs-src') || '');
+          rows.forEach(r => ['row', 'link', 'src'].forEach(k => r.removeAttribute('data-ccs-' + k)));
         }
         // the same address on several rows isn't a sale's own link
         const many = {}; got.forEach(u => { if (u) many[u] = (many[u] || 0) + 1; });
-        return rows.map((r, i) => [r.innerText || r.textContent, got[i]]).filter(([, u]) => u && many[u] < 3); }
+        return rows.map((r, i) => [r.innerText || r.textContent, many[got[i]] < 3 ? got[i] : '', src[i]]).filter(([, u, s]) => u || s); }
       // back to Card Scan: closing this tab returns you to the one that opened it
       async function goBack() { if (typeof GM === 'undefined' || typeof GM.closeTab !== 'function') return; await sleep(900); try { await GM.closeTab(); } catch (e) { /* stay here, the box already says it's done */ } }
       async function readPage(auto) {
