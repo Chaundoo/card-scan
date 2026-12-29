@@ -2,7 +2,7 @@
  "fit": 2,
  "model": "https://huggingface.co/Xenova/dinov2-small/resolve/main/onnx/model_quantized.onnx",
  "dims": 128,
- "built": "2026-12-29T1826",
+ "built": "2026-12-29T1853",
  "art": [
   0.08,
   0.1,
@@ -10,15 +10,15 @@
   0.42
  ],
  "counts": {
-  "en": 21192,
+  "en": 21240,
   "ja": 26795
  },
  "v": {
   "pca.bin": "11a8479c06",
   "pca_art.bin": "96dfdc2f81",
-  "en.bin": "bfb35c0d73",
-  "en_art.bin": "8cd0dbe08e",
-  "en.json": "a334d298da",
+  "en.bin": "5d0c932e8b",
+  "en_art.bin": "bb274338c0",
+  "en.json": "7e97aeea0e",
   "ja.bin": "6c61983623",
   "ja_art.bin": "5c285f1e54",
   "ja.json": "f9a4eb9035"
