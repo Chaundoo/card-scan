@@ -594,7 +594,7 @@ function rowById(id){ for(var i=0;i<LOG.shows.length;i++) for(var j=0;j<LOG.show
 /* one button per entry: open the exact card or product with its grade and language set, or find it if it's only typed text */
 function actBtn(r){ if(!window.CCSFIND) return "";
   if(!isLinked(r)) return '<button class="btn sm" data-find="'+esc(r.id)+'">Find it</button>';
-  if(r.lang==="ko" || r.lang==="zh" || (r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l)) return "";  // the site has no Korean or Chinese prices, and the English ones would mislead
+  if(((r.lang==="ko" || r.lang==="zh") && !(r.ref && r.ref.t==="s" && r.ref.l===r.lang)) || (r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l)) return "";  // Korean and Chinese prices are for sealed only, and the English ones would mislead
   return '<button class="btn sm" data-price="'+esc(r.id)+'">Prices</button>'; }
 // a note on one item: tap to write, saves as you type
 function noteBtn(r){ return r.note ? '<button type="button" class="hnote-b" data-note="'+esc(r.id)+'" aria-label="Edit note">📝 '+esc(r.note)+'</button>' : '<button type="button" class="hnote-b add" data-note="'+esc(r.id)+'">＋ Add note</button>'; }

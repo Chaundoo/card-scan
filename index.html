@@ -525,6 +525,8 @@ code{background:var(--surface-2);padding:1px 5px;border-radius:5px;font-size:13p
 /* desktop layout: wider page, card page in two columns (card + math on the left, comps on the right) */
 html.desk #root{max-width:1240px;padding:0 24px 60px}
 /* live comps tabs */
+.seg.full{display:flex;width:100%}.seg.full button{flex:1;padding-left:4px;padding-right:4px}
+.art.sq .nopic{background:var(--surface-2)}.nopic{display:grid;place-items:center;width:100%;height:100%;min-height:90px;font-weight:800;color:var(--muted);font-size:17px}.pcap{display:block;font-weight:500;color:var(--muted);font-size:11px;margin-top:4px}
 .stabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .stab{border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:9px 8px;text-align:left;color:var(--ink);min-width:0}
 .stab b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -692,13 +694,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     <div id="sp-search">
       <div class="panel">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <h2 style="margin:0;display:flex;align-items:center;gap:8px">Sealed product <button type="button" class="ibtn" data-info="sp-tip" aria-label="Tips" aria-expanded="false">i</button></h2>
-          <div class="seg" id="sp-lang"><button data-l="en">English</button><button data-l="ja">Japanese</button></div>
+          <h2 style="margin:0;display:flex;align-items:center;gap:8px">Sealed product <button type="button" class="ibtn" id="sp-tip-i" data-info="sp-tip" aria-label="Tips" aria-expanded="false">i</button></h2>
+          <div class="seg full" id="sp-lang"><button data-l="en">English</button><button data-l="ja">Japanese</button><button data-l="ko">Korean</button><button data-l="zh">Chinese</button></div>
         </div>
         <button class="btn primary big" id="sp-snap" style="width:100%;margin-bottom:10px">📷 Snap a box, pack or bundle</button><input id="sp-cam" type="file" accept="image/*" capture="environment" hidden>
         <div class="sub ibox" id="sp-tip" hidden>Fill the photo with the front of the package, straight on. Matches by picture, then checks the printed set name.</div>
         <div id="sp-scan-msg"></div>
-        <label class="field"><span>Or type it: booster box, ETB, pack, tin, bundle, collection…</span><input id="sp-q-in" type="search" placeholder="Evolving Skies booster box" autocomplete="off" enterkeyhint="search"></label>
+        <label class="field"><span id="sp-q-l">Or type it: booster box, ETB, pack, tin, bundle, collection…</span><input id="sp-q-in" type="search" placeholder="Evolving Skies booster box" autocomplete="off" enterkeyhint="search"></label>
       </div>
       <div id="sp-results"></div>
     </div>
@@ -777,7 +779,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=4"></script>
+<script src="log.js?v=5"></script>
 <script>
 (()=>{
 'use strict';
@@ -2973,7 +2975,137 @@ const sKey=()=>SEALED.prod?'sealed:'+SEALED.prod.lang+':'+SEALED.prod.pid:'';
 const sNorm=x=>' '+deacc(x).toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()+' ';
 const sStem=w=>w.length>3&&/s$/.test(w)&&!/ss$/.test(w)?w.slice(0,-1):w;
 const sWords=x=>sNorm(x).trim().split(' ').filter(Boolean).map(sStem);
+const S_KO=`M7|Aura Seeker|aura||735156
+M6a|30th Celebration|30th||718620
+M6|Storm Emeralda|emeralda||709110
+M5|Abyss Eye|abyss||695112
+M4|Ninja Spinner|ninja||683774
+M3|Nullifying Zero|nullifying,nihil|Nihil Zero,Munikis Zero|674449
+M2a|MEGA Dream ex|dream|Mega Dream|666254
+M2|Inferno X|inferno||655968
+M1L|Mega Brave|brave||647500
+M1S|Mega Symphonia|symphonia||647501
+SV11B|Black Bolt|bolt||637384
+SV11W|White Flare|flare||637386
+SV10|The Glory of Team Rocket|rocket|Glory of Team Rocket,Glory of the Rocket Gang|629197
+SV9a|Hot Air Arena|arena|Heat Wave Arena,Hot Wind Arena|623310
+SV9|Battle Partners|partners||614707
+SV8a|Terastal Festival ex|terastal|Terastal Festival,Terastal Fest,Terastal Festa|603428
+SV8|Super Electric Breaker|breaker|Electric Breaker|587728
+SV7a|Paradise Dragona|dragona||580709
+SV7|Stellar Miracle|stellar||565217
+SV6a|Night Wanderer|wanderer||565218
+SV6|Mask of Change|mask|Transformation Mask|565221
+SV5a|Crimson Haze|crimson||565226
+SV5M|Cyber Judge|cyber||565222
+SV5K|Wild Force|wild||565225
+SV4a|Shiny Treasure ex|treasure|Shiny Treasure|565232
+SV4K|Ancient Roar|roar||565231
+SV4M|Future Flash|flash||565228
+SV3a|Raging Surf|raging||565235
+SV3|Ruler of the Black Flame|ruler|Ruler of Black Flame,Black Flame Ruler|565236
+SV2a|Pokemon Card 151|151|151|565243
+SV2D|Clay Burst|clay||565240
+SV2P|Snow Hazard|hazard||565239
+SV1a|Triplet Beat|triplet,triple|Triple Beat|565248
+SV1S|Scarlet ex|scarlet||565247
+SV1V|Violet ex|violet||565244
+S12a|VSTAR Universe|universe||565252
+S12|Paradigm Trigger|paradigm||565250
+S11a|Incandescent Arcana|arcana||574876
+S11|Lost Abyss|abyss||574954
+S10a|Dark Phantasma|phantasma||575042
+S10b|Pokemon GO|go||575040
+S10P|Space Juggler|juggler||575036
+S10D|Time Gazer|gazer||571832
+S9a|Battle Region|region||565255
+S9|Star Birth|birth||565256
+S8b|VMAX Climax|climax||565259
+S8|Fusion Arts|fusion|Fusion Art|565262
+S8a|25th Anniversary Collection|25th|25th Anniversary|565260
+S7R|Blue Sky Stream|stream|Blue Sky|565343
+S7D|Skyscraping Perfection|perfection|Skyscraping Perfect,Towering Perfection|565344
+S6a|Eevee Heroes|heroes||565351
+S6K|Jet-Black Spirit|spirit|Jet Black Spirit,Jet Black Geist,Jet Black Poltergeist|565347
+S6H|Silver Lance|lance||565348
+S5a|Matchless Fighters|matchless,peerless|Matchless Fighter,Peerless Fighters|565362
+S5R|Rapid Strike Master|rapid||565358
+S5I|Single Strike Master|single||565361
+S4a|Shiny Star V|shiny|Shiny Star|565369
+S4|Amazing Volt Tackle|volt|Volt Tackle|565373
+S3a|Legendary Heartbeat|heartbeat,pulse|Legendary Pulse|571836
+S3|Infinity Zone|infinity||571838
+S2a|Explosive Walker|walker|Explosive Flame Walker|571840
+S2|Rebellion Crash|rebellion|Rebel Clash|574371
+S1a|VMAX Rising|rising||574874
+S1H|Shield|shield|Expansion Pack Shield|574871
+S1W|Sword|sword|Expansion Pack Sword|574796
+SM12a|Tag All Stars|stars|Tag Team GX All Stars|576964
+SM12|Alter Genesis|genesis||576919
+SM11b|Dream League|league||576957
+SM11a|Remix Bout|remix||576955
+SM11|Miracle Twin|twin,twins|Miracle Twins|576917
+SM10b|Sky Legend|legend||576953
+SM10a|GG End|gg||576951
+SM10|Double Blaze|blaze||576914
+SM9b|Full Metal Wall|metal||576948
+SM9a|Night Unison|unison||576946
+SM9|Tag Bolt|bolt||576912
+SM8b|GX Ultra Shiny|ultra|Ultra Shiny|576961
+SM8a|Dark Order|order||576944
+SM8|Burst Impact|impact||576910
+SM7b|Fairy Rise|fairy||576942
+SM7a|Plasma Spark|spark|Thunderclap Spark|576940
+SM7|Charisma of the Sky|charisma|Sky Splitting Charisma,Charisma of the Wrecked Sky|576908
+SM6b|Champion Road|champion||576931
+SM6a|Dragon Storm|storm||576929
+SM6|Forbidden Light|forbidden||576906
+SM5+|Ultra Force|force||576927
+SM5M|Ultra Moon|moon||576904
+SM5S|Ultra Sun|sun||576902
+SM4+|GX Battle Boost|boost||576959
+CP6|20th Anniversary|20th,evolutions|Evolutions|660024`;
+const S_ZH=[["CM1C","Soaring Above the Rest","cm1c,soaring","soaring above","sj",""],["CBB8C","Gem Pack Vol. 8","","","b",""],["CSV10.5C","Black Bolt","csv10.5c,bolt,torrent","black bolt|black thunder","sj","Black Thunder Torrent"],["CSV10.6C","White Flare","csv10.6c,flare,flame","white flare|white flame","sj","White Flame Surge"],["CBB7C","Gem Pack Vol. 7","","","b",""],["30thC","30th Celebration","30th,30thc","30th (celebration|anniversary)","b","Anniversary"],["CBB6C","Gem Pack Vol. 6","","","b",""],["CSV10C","Chasing Glory Together","csv10c,glory","chasing glory","sj","Team Rocket"],["CSV9.5C","Terastal Gathering","csv9.5c,gathering,terastal","terastal (grand )?gathering|terastal fest","b","Grand Eevee Prismatic"],["CSV9C","Stellar Crystal","csv9c,stellar","stellar (crystal|tera)","sj",""],["CBB5C","Gem Pack Vol. 5","","","b",""],["CSV8C","Brilliant Fantasy","csv8c,fantasy,illusion,illusions","(brilliant|dazzling) (fantasy|illusions?)","sj","Brilliant Illusions Dazzling"],["CBB4C","Gem Pack Vol. 4","","","b",""],["CSV7C","Blade Awakening","csv7c,blade","blade awaken(ing|ed)?","sj","Awakened"],["CSV6C","Arcane Truth","csv6c,arcane,truth","arcane truth|truth and illusion|paradox veil","sj","Paradox Veil"],["151C4","Collect 151 Gathering","151,151c","(151c?\\b.*\\bgather(ing)?\\b|\\bgather(ing)?\\b.*151|151c? ?4\\.0)","sj",""],["CBB3C","Gem Pack Vol. 3","","","b",""],["CSV5C","Dark Crystal Blaze","csv5c,blaze","(dark|black) crystal (blaze|flame)","sj","Black"],["151C3","Collect 151 Surprise","151,151c","(151c?\\b.*\\bsurprise\\b|\\bsurprise\\b.*151|151c? ?3\\.0)","sj",""],["CSV4C","Reward Round","csv4c,reward,bonus,prize","(reward|bonus|prize) (round|turn)|turn prize","sj","Bonus Turn"],["CSV3C","Fearless Terastal","csv3c,fearless","fearless tera(stal)?","sj",""],["CBB2C","Gem Pack Vol. 2","","","b",""],["151C2","Collect 151 Hope","151,151c","(151c?\\b.*\\bhope\\b|\\bhope\\b.*151|151c? ?2\\.0)","sj",""],["CSV2C","Miracle Journey","csv2c,miracle","miracle (journey|departure)","sj","Departure"],["CSV1C","Eternal Beginnings","csv1c,eternal","eternal (beginnings?|birth)|ancient origins","sj","Eternal Birth"],["CBB1C","Gem Pack Vol. 1","","","b",""],["151C1","Collect 151 Journey","151,151c","(151c?\\b.*\\bjourney\\b|\\bjourney\\b.*151|151c? ?1\\.0)","sj",""],["CS6.5C","Victory Star Guide","cs6.5c,victory","victory star","b",""],["CS6aC","Marine Shadow A (Roar)","cs6ac","","sj","Shadow of the Blue Sea Azure"],["CS6bC","Marine Shadow B (Chase)","cs6bc","","sj","Shadow of the Blue Sea Azure"],["CS5.5C","Shadow of Glory","cs5.5c,glory,radiance","shadow of glory|shadow radiance","b","Shadow Radiance"],["CS5aC","Gallant Galaxy A","cs5ac","","j","Brave Stars Valor Charm"],["CS5bC","Gallant Galaxy B","cs5bc","","j","Brave Stars Valor Charm"],["CS4.5C","Final Flame Dance","cs4.5c,flame","final flame","b",""],["CS4aC","Nine Colors Gathering A (Friend)","cs4ac","","b","Polychromatic"],["CS4bC","Nine Colors Gathering B (Source)","cs4bc","","b","Polychromatic"],["CS3.5C","Scorching Skies","cs3.5c,scorching,raging","scorching sk(y|ies)|raging flame sky","b",""],["CS3aC","Primordial Arts A (Verdant)","cs3ac","","sj",""],["CS3bC","Primordial Arts B (Surge)","cs3bc","","sj",""],["CS2.5C","Brilliant Counterattack","cs2.5c,counterattack","counterattack","b","Dazzling"],["CS2aC","Vivid Portrayals A (Dawn)","cs2ac","","b",""],["CS2bC","Vivid Portrayals B (Indigo)","cs2bc","","b",""],["CS1.5C","Dynamax Tactics","cs1.5c,tactics","dynamax tactics","b",""],["CS1aC","Dynamax Clash A (Thunder)","cs1ac","","sj",""],["CS1bC","Dynamax Clash B (Flame)","cs1bc","","sj",""],["CSM2.5C","Dazzling Victory","csm2.5c,dazzling,striking","dazzling victory|striking competition","b","Striking Competition"],["CSM2aC","Shining Synergy A","csm2ac","","sj",""],["CSM2bC","Shining Synergy B","csm2bc","","sj",""],["CSM2cC","Shining Synergy C","csm2cc","","sj",""],["CSM1.5C","Battle Elite","csm1.5c,elite","battle elite","b",""],["CSM1aC","Storming Emergence A (Charizard)","csm1ac","","b",""],["CSM1bC","Storming Emergence B (Rayquaza)","csm1bc","","b",""],["CSM1cC","Storming Emergence C (Gardevoir)","csm1cc","","b",""]];
+const S_LNG={en:'English',ja:'Japanese',ko:'Korean',zh:'Chinese'},sAsia=l=>l==='ko'||l==='zh';
+const sReEsc=x=>x.replace(/[.+*?^$()[\]{}|\\]/g,'\\$&');
+/* Korean and (Simplified) Chinese sealed: TCGplayer has neither, so these come from a list of sets kept here, newest first,
+   and the prices from eBay. Each set knows its code, the names sellers use and the words to search. To add a set, add a line. */
+const S_ASIA={};
+function sAsiaRows(lang){if(S_ASIA[lang])return S_ASIA[lang];const out=[];
+  const add=(code,name,words,re,kinds,also,jp,era)=>{const o={code,name,words,re};for(const [k,label] of kinds){const nm=name+' '+label;
+    out.push({pid:lang+'-'+code+'-'+k,name:nm,gid:code,set:code+': '+name,lang,code,k,o,jp,era,nw:sWords(nm),gw:sWords(code+' '+code.replace(/c\d?$/i,'')+' '+name+' '+(also||'')+(k==='j'||k==='jp'?' fat':'')),nn:sNorm(nm)})}};
+  if(lang==='ko')for(const l of S_KO.split('\n')){const [c,n,w,a,jp]=l.split('|'),names=[n,...(a?a.split(','):[])].filter(x=>!/^(sword|shield)$/i.test(x)).map(x=>sReEsc(x.toLowerCase()).replace(/[ -]+/g,'[ -]+'));
+    add(c,n,w+','+c.toLowerCase(),new RegExp('(?<![a-z0-9])(?:'+[sReEsc(c.toLowerCase())+(/\+$/.test(c)?'':'(?!\\+)'),...names].join('|')+')(?![a-z0-9])'),[['b','Booster Box'],['p','Booster Pack']],(a||'').replace(/,/g,' '),+jp||0,pfEra(c,''))}
+  else for(const [c,n,w,pat,fm,also] of S_ZH){const v=(c.match(/^CBB(\d)/)||[])[1],lc=c.toLowerCase();
+    // "CSV9C", "CSV9" and "csv 9c" are all the same code; "CSV9.5C" isn't
+    const code=/^151/.test(c)?'':lc.replace(/^([a-z]*)([\d.]+)([a-z]*)c$/,(m,a,b,d)=>a+' ?'+b.replace('.','\\.?')+' ?'+d+' ?c?')+'(?!\\.?\\d)';
+    const src=[code,pat,v?'gem\\w*( packs?)?,? ?(vol(ume)?s?)?[ .]*'+v+'(?!\\d)':''].filter(Boolean).join('|');
+    add(c,n,v?'gem,gemstone,'+lc+'|'+v+',vol'+v+','+lc:w,new RegExp('(?<![a-z0-9])(?:'+src+')(?![a-z0-9])'),
+      fm==='sj'?[['s','Slim Booster Box'],['j','Jumbo Booster Box'],['sp','Slim Booster Pack'],['jp','Jumbo Booster Pack']]:fm==='j'?[['j','Jumbo Booster Box'],['jp','Jumbo Booster Pack']]:[['b','Booster Box'],['p','Booster Pack']],also,0,v||/^(151|30)/.test(c)?'sv':pfEra(lc.replace(/^c/,''),''))}
+  return S_ASIA[lang]=out}
+// a set that isn't on the list: whatever you typed
+const sAsiaTyped=(lang,q)=>{const n=q.replace(/\s+/g,' ').trim().slice(0,45);return {pid:lang+'-x-'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name:n,set:'Typed by you',lang,k:'x'}};
+const sAsiaOf=p=>p&&sAsia(p.lang)?sAsiaRows(p.lang).find(r=>r.pid===p.pid)||null:null;
+const sPic=(r,big)=>{if(!sAsia(r.lang))return sImg(r.pid,big);const a=sAsiaOf(r);return a&&a.jp?sImg(a.jp,big):`<div class="nopic">${esc(a?a.code:S_LNG[r.lang])}</div>`};
+function sAsiaQuery(p){const a=sAsiaOf(p),w=p.lang==='ko'?'korean':'chinese';if(!a)return 'pokemon '+w+' '+sNorm(p.name).replace(/ (pokemon|korean|chinese|simplified|sealed) /g,' ').trim();
+  const pack=/p$/.test(a.k),grp=a.o.words.split('|').map(g=>{const l=[...new Set(g.split(','))];return l.length>1?'('+l.join(',')+')':l[0]}).join(' '),vol=(a.name.match(/^Collect 151 (\w+)/)||[])[1];
+  return ('pokemon '+w+' '+grp+(vol?vol==='Gathering'?' (gather,gathering)':' '+vol.toLowerCase():'')+(pack?' pack -box':' box')).trim()}
+// why an eBay title isn't the Korean or Chinese product you picked ('' = it is)
+function sAsiaWhy(t,p){const zh=p.lang==='zh',a=sAsiaOf(p);
+  if(zh?!/chinese|\bchina\b|\bchn\b|\b[st]-?cn\b|中文|简|簡/.test(t):!/korea|\bkor\b|한국|한글/.test(t))return 'doesn\'t say '+S_LNG[p.lang];
+  if(zh&&/\btraditional\b|\bt-? ?chinese\b|\btaiwan|繁/.test(t))return 'Traditional Chinese, a different product';
+  if((zh?/\b(japanese|jpn|jp|korean|kor)\b/:/\b(japanese|jpn|jp|chinese|chn)\b/).test(t))return 'another language too';
+  if(/\b(gift|etb|elite trainer|trainer box|figures?|binder|playmat|sleeves|storage|card box|coin|build box|starter|deck|special set|blind box|acrylic frame)\b/.test(t)&&!(a?false:/gift|trainer|figure|binder|set|deck|starter/i.test(p.name)))return 'a different product';
+  const mul=t.match(/(?<![\w.])(\d{1,2}) ?x(?![a-z0-9])|(?<![a-z0-9])x ?(\d{1,2})(?![\w.])/);if(mul&&+(mul[1]||mul[2])>1)return (mul[1]||mul[2])+' in one sale (a lot)';
+  if(!a)return '';
+  if(!a.o.re.test(t)){const o=sAsiaRows(p.lang).find(r=>r.o!==a.o&&r.o.re.test(t));return o?'a different set ('+o.set+')':/^CBB/.test(a.code)?'doesn\'t say Vol. '+a.code[3]:/^151/.test(a.code)?'doesn\'t say '+a.name.split(' ')[2]:'doesn\'t name this set'}
+  const two=sAsiaRows(p.lang).find(r=>r.o!==a.o&&r.o.re.test(t.replace(new RegExp(a.o.re.source,'g'),' ~ ')));if(two)return 'names two sets';
+  const slim=/\b(slim|standard)\b/.test(t),jumbo=/\b(jumbo|fat)\b/.test(t);
+  if(/^[sj]/.test(a.k)&&sAsiaRows('zh').some(r=>r.o===a.o&&r.k[0]!==a.k[0])){if(slim&&jumbo)return 'offers both Slim and Jumbo';if(!slim&&!jumbo)return 'doesn\'t say Slim or Jumbo';if((a.k[0]==='s')!==slim)return slim?'Slim, not Jumbo':'Jumbo, not Slim'}
+  if(/p$/.test(a.k)&&/\b(box|boxes|display)\b/.test(t))return 'a box, not one pack';
+  return ''}
 function sealedData(lang){
+  if(sAsia(lang))return Promise.resolve({rows:sAsiaRows(lang)});
   if(!SEALED.data[lang])SEALED.data[lang]=getJSON('index/sealed/'+lang+'.json',2).then(d=>{const g=d.groups||{};
     d.rows=(d.items||[]).map(([pid,name,gid])=>{const set=g[gid]||'';return {pid,name,gid,set,lang,nw:sWords(name),gw:sWords(set),nn:sNorm(name)}});return d})
     .catch(e=>{delete SEALED.data[lang];throw e});
@@ -2981,9 +3113,9 @@ function sealedData(lang){
 // shorthand people type → TCGplayer's words
 const S_ABBR=[[/\betbs?\b/g,'elite trainer box'],[/\bpc\b/g,'pokemon center'],[/\bupc\b/g,'ultra premium collection'],[/\bspc\b/g,'super premium collection'],
   [/\bbbs?\b|\bbbox\b/g,'booster box'],[/\bb ?n ?b\b|\bb and b\b/g,'build and battle'],[/\bbooster\s?pack\b/g,'booster pack']];
-const S_STOP=new Set(['pokemon','tcg','sealed','the','a','of','and','english','new','factory','japanese','japan','jp','jpn','product']);
+const S_STOP=new Set(['pokemon','tcg','sealed','the','a','of','and','english','new','factory','japanese','japan','jp','jpn','product','korean','korea','kor','kr','chinese','china','simplified']);
 function sTokEq(q,w){if(q===w)return true;if(/^\d+$/.test(q)||/^\d+$/.test(w))return q.replace(/^0+/,'')===w.replace(/^0+/,'');
-  if(q.length>=3&&w.startsWith(q))return true;return q.length>=5&&w.length>=5&&lev(q,w)<=1}
+  if(q.length>=3&&w.startsWith(q))return true;return q.length>=5&&w.length>=5&&!/\d/.test(q)&&lev(q,w)<=1}
 function sealedSearch(rows,raw,again){
   // Japanese sets go by a few English names (Terastal Festival, VSTAR Universe): nothing found under one, try the set's code
   if(!again&&rows.length&&rows[0].lang==='ja'){const hit=sealedSearch(rows,raw,true);if(hit.length)return hit;
@@ -3003,31 +3135,35 @@ function sRenderResults(keep,head){
   const L=SEALED.results;if(!keep)SEALED.shown=12;if(head!==undefined)SEALED.head=head;else if(!keep)SEALED.head='';
   const el=$('#sp-results');const q=$('#sp-q-in').value.trim();
   if(!q&&!SEALED.head){sRenderRecent();return}
-  if(!L.length){el.innerHTML=`<p class="note">No sealed products match “${esc(q)}”. Try fewer words (set name + box, ETB, pack, tin, bundle…).</p>`;return}
-  el.innerHTML=`${SEALED.head||`<div class="sub" style="margin:2px 0 8px">${L.length===200?'200+':L.length} match${L.length===1?'':'es'} · tap yours</div>`}<div class="grid">${L.slice(0,SEALED.shown).map((r,i)=>`<button class="tile" data-sp="${i}"><div class="art sq">${sImg(r.pid)}</div><b>${esc(r.name)}</b><span class="sub">${esc(r.set)}</span></button>`).join('')}
-    ${L.length>SEALED.shown?`<button class="btn ghost" data-spmore style="grid-column:1/-1">Show ${Math.min(12,L.length-SEALED.shown)} more</button>`:''}</div>`}
+  const typed=sAsia(SEALED.lang)&&q?`<button class="btn ghost" data-sptype style="width:100%;margin-top:10px">Not here? Search eBay for “${esc(q)}”</button>`:'';
+  if(!L.length){el.innerHTML=typed?`<p class="note">“${esc(q)}” isn't on the ${S_LNG[SEALED.lang]} list.</p>${typed}`:`<p class="note">No sealed products match “${esc(q)}”. Try fewer words (set name + box, ETB, pack, tin, bundle…).</p>`;return}
+  el.innerHTML=`${SEALED.head||`<div class="sub" style="margin:2px 0 8px">${L.length===200?'200+':L.length} match${L.length===1?'':'es'} · tap yours</div>`}<div class="grid">${L.slice(0,SEALED.shown).map((r,i)=>`<button class="tile" data-sp="${i}"><div class="art sq">${sPic(r)}</div><b>${esc(r.name)}</b><span class="sub">${esc(r.set)}</span></button>`).join('')}
+    ${L.length>SEALED.shown?`<button class="btn ghost" data-spmore style="grid-column:1/-1">Show ${Math.min(12,L.length-SEALED.shown)} more</button>`:''}</div>${typed}`}
 function sRenderRecent(){const r=ls.get('sealedRecent',[]).filter(x=>x.lang===SEALED.lang);
-  $('#sp-results').innerHTML=r.length?`<div class="sub" style="margin:2px 0 8px">Recently looked up</div><div class="grid">${r.map((x,i)=>`<button class="tile" data-sprec="${i}"><div class="art sq">${sImg(x.pid)}</div><b>${esc(x.name)}</b><span class="sub">${esc(x.set)}</span></button>`).join('')}</div>`
-    :'<p class="note">Type a product: set name + what it is (Evolving Skies booster box, 151 ETB, Crown Zenith tin, Terastal Festival booster box). Shorthand works: ETB, BB, UPC, PC (Pokémon Center).</p>'}
+   // the Korean and Chinese lists are short enough to browse: newest boxes first
+  let more='';if(sAsia(SEALED.lang)){SEALED.results=sAsiaRows(SEALED.lang).filter(x=>!/p$/.test(x.k)).slice(0,24);more=`<div class="sub" style="margin:12px 0 8px">Newest sets</div><div class="grid">${SEALED.results.map((x,i)=>`<button class="tile" data-sp="${i}"><div class="art sq">${sPic(x)}</div><b>${esc(x.name)}</b><span class="sub">${esc(x.set)}</span></button>`).join('')}</div>`}
+  $('#sp-results').innerHTML=(r.length?`<div class="sub" style="margin:2px 0 8px">Recently looked up</div><div class="grid">${r.map((x,i)=>`<button class="tile" data-sprec="${i}"><div class="art sq">${sPic(x)}</div><b>${esc(x.name)}</b><span class="sub">${esc(x.set)}</span></button>`).join('')}</div>`
+    :more?'':'<p class="note">Type a product: set name + what it is (Evolving Skies booster box, 151 ETB, Crown Zenith tin, Terastal Festival booster box). Shorthand works: ETB, BB, UPC, PC (Pokémon Center).</p>')+more}
 async function sDoSearch(){const q=$('#sp-q-in').value.trim();if(!q){if(SEALED.head&&SEALED.results.length)return;SEALED.results=[];sRenderResults();return}
   // typed words after a photo: narrow the photo's matches first
   if(SEALED.head&&SEALED.scanList){const d0=await sealedData(SEALED.lang).catch(()=>null);if(d0){const nar=sealedSearch(SEALED.scanList,q);if(nar.length){SEALED.results=nar;sRenderResults(false,SEALED.head);return}}}
   let d;try{d=await sealedData(SEALED.lang)}catch(e){$('#sp-results').innerHTML=`<div class="msg bad">${/404/.test(e.message)?'The sealed product list is still being built (the weekly GitHub job makes it). Try again in a few minutes.':'Couldn\'t load the sealed product list ('+esc(e.message)+'). Check your connection and try again.'}</div>`;return}
   if(q!==$('#sp-q-in').value.trim())return;SEALED.results=sealedSearch(d.rows,q);sRenderResults()}
-function sSetLang(l){SEALED.lang=l;SEALED.head='';SEALED.scanList=null;$$('#sp-lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));sDoSearch()}
+function sSetLang(l){SEALED.lang=l;SEALED.head='';SEALED.scanList=null;$$('#sp-lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+  $('#sp-snap').hidden=$('#sp-tip-i').hidden=sAsia(l);if(sAsia(l))$('#sp-tip').hidden=true;$('#sp-q-l').textContent=sAsia(l)?'Type it: set name or code, box or pack':'Or type it: booster box, ETB, pack, tin, bundle, collection…';$('#sp-q-in').placeholder=l==='ko'?'Terastal Festival booster box':l==='zh'?'151 surprise slim, gem pack 4…':'Evolving Skies booster box';sDoSearch()}
 function openSealed(r){
   SEALED.prod={pid:r.pid,name:r.name,set:r.set,lang:r.lang||SEALED.lang};
   let rec=ls.get('sealedRecent',[]).filter(x=>!(x.pid===r.pid&&x.lang===SEALED.prod.lang));rec.unshift({...SEALED.prod});ls.set('sealedRecent',rec.slice(0,24));
   const k=sKey();SEALED.live=liveStore.get(k)||liveLoad(k)||{};liveStore.set(k,SEALED.live);document.documentElement.dataset.ccsKey=k;
-  SEALED.tab='tcg';$('#sp-search').hidden=true;$('#sp-view').hidden=false;
+  SEALED.tab=sTabs()[0];$('#sp-search').hidden=true;$('#sp-view').hidden=false;
   const p=SEALED.prod;
-  $('#sp-art').innerHTML=sImg(p.pid,true);$('#sp-name').textContent=p.name;
-  $('#sp-set').textContent=p.set||'–';$('#sp-lng').textContent=p.lang==='ja'?'Japanese':'English';S_SHOW.clear();
+  $('#sp-art').innerHTML=sPic(p,true);$('#sp-name').textContent=p.name;
+  $('#sp-set').textContent=p.set||'–';$('#sp-lng').textContent=p.lang==='zh'?'Chinese (Simplified)':S_LNG[p.lang]||'English';if(p.lang==='ko'&&(sAsiaOf(p)||{}).jp)$('#sp-lng').insertAdjacentHTML('beforeend','<small class="pcap">Picture is the Japanese box</small>');S_SHOW.clear();
   $('#sp-ebq').value=sQuery();sRenderLinks();sRenderAll();sRenderLog();window.scrollTo(0,0)}
 function sCloseView(){$('#sp-view').hidden=true;$('#sp-search').hidden=false;if(!$('#sp-q-in').value.trim())sRenderRecent()}
 // eBay needs every word in the title: keep the words sellers type, and let shorthand count too (ETB, UPC, PC).
 // TCGplayer's [Glaceon/Vaporeon…] and (Exclusive) notes are dropped: sellers rarely type them, so they'd hide real sales.
-function sQuery(){const p=SEALED.prod;if(!p)return '';
+function sQuery(){const p=SEALED.prod;if(!p)return '';if(sAsia(p.lang))return sAsiaQuery(p);
   let n=' '+deacc(p.name).replace(/^\s*[A-Za-z]{1,5}\d{0,3}(\.\d)?[a-z]?\s*:\s*/,'').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g,' ').replace(/&/g,' ').replace(/[:,–—/]/g,' ').replace(/\s-\s/g,' ').replace(/\s+/g,' ')+' ';
   n=n.replace(/ pokemon center /g,' (center,pc) ').replace(/ elite trainer box(es)? /g,' (elite,etb) ').replace(/ ultra premium collection /g,' (premium,upc) ').replace(/ super premium collection /g,' (premium,spc) ')
     .replace(/ build (and|&)? ?battle (box|kit)? /g,' (build,prerelease) ');
@@ -3038,9 +3174,9 @@ function sLinks(){const p=SEALED.prod;const q=$('#sp-ebq').value.trim()||sQuery(
   return {tcg:'https://www.tcgplayer.com/product/'+p.pid+(p.lang==='ja'?'?Language=Japanese':'?Language=English'),
     ebaySold:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+S_EX)+'&LH_Sold=1&LH_Complete=1&_sop=13&ul_noapp=1#ul_noapp',
     ebayList:'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(q+S_EX)+'&LH_BIN=1&_sop=15&ul_noapp=1#ul_noapp',
-    pc:'https://www.pricecharting.com/search-products?type=prices&q='+encodeURIComponent(p.name+(p.lang==='ja'?' japanese':''))}}
+    pc:'https://www.pricecharting.com/search-products?type=prices&q='+encodeURIComponent(sAsia(p.lang)?'pokemon '+S_LNG[p.lang].toLowerCase()+' '+(a=>!a?p.name:(p.lang==='ko'?a.o.name.replace('Pokemon Card 151','151'):/^CBB/.test(a.code)?'gem pack '+a.code[3]:/^151/.test(a.code)?'151 collect':a.code)+(/p$/.test(a.k)?' booster pack':' booster box'))(sAsiaOf(p)):p.name+(p.lang==='ja'?' japanese':''))}}
 function sRenderLinks(){const L=sLinks();
-  $('#sp-links').innerHTML=`<a class="btn" href="${esc(L.tcg)}" target="_blank" rel="noopener">Open TCGplayer <small>product</small></a>
+  $('#sp-links').innerHTML=`${sAsia(SEALED.prod.lang)?'':`<a class="btn" href="${esc(L.tcg)}" target="_blank" rel="noopener">Open TCGplayer <small>product</small></a>`}
   <a class="btn" href="go.html?u=${encodeURIComponent(L.ebaySold)}" target="_blank" rel="noopener">Open eBay sold <small>sealed</small></a>
   <a class="btn" href="go.html?u=${encodeURIComponent(L.ebayList)}" target="_blank" rel="noopener">Open eBay listings <small>Buy It Now</small></a>
   <a class="btn" href="${esc(L.pc)}" target="_blank" rel="noopener">PriceCharting <small>extra check</small></a>`}
@@ -3068,6 +3204,7 @@ function sWhy(r,rules,lang){const t=' '+deacc(r.title||'').toLowerCase()+' ';
   if(titleNums(t).length&&!/\b(sealed|factory)\b/.test(t)||/\b(pull|pulled|pulls)\b/.test(t))return 'a single card';
   if(lang==='en'&&/\b(japanese|japan|jp|jpn|korean|chinese|simplified|thai|indonesian)\b/.test(t))return 'another language';
   if(lang==='ja'&&!/\b(japanese|japan|jp|jpn)\b/.test(t))return 'doesn\'t say Japanese';
+  if(sAsia(lang)){const w=sAsiaWhy(t,SEALED.prod);if(w)return w}
   for(const[need,why,ban,unless]of rules){if(need&&!need.test(t))return why;if(ban&&ban.test(t)&&!(unless&&unless.test(t)))return why}
   return sLotWhy(t)}
 /* lots: more than one of the product in one sale. Counts of what's inside the product don't count (36 packs in a booster box,
@@ -3093,6 +3230,7 @@ function sSetOv(id,v){const a=ls.get('sealedOv',{}),k=sKey();const o=a[k]||{};if
 const sTot=r=>r.price+(r.ship||0);
 // four comps tabs on sealed: TCGplayer sales, TCGplayer listings (one read fills both), eBay sold, eBay listings
 const S_SRC={tcg:{title:'TCG sold',btn:'Read TCGplayer'},tcgList:{title:'TCG listings',btn:'Read TCGplayer'},ebaySold:{title:'eBay sold',btn:'Read eBay sold'},ebayList:{title:'eBay listings',btn:'Read eBay listings'}};
+const sTabs=()=>Object.keys(S_SRC).filter(s=>!(SEALED.prod&&sAsia(SEALED.prod.lang)&&/^tcg/.test(s))); // no Korean or Chinese on TCGplayer
 const sDataOf=s=>SEALED.live[s==='tcgList'?'tcg':s];
 function sTcgRows(d){return (d.sales||[]).filter(r=>r.price>0)}
 function sStat(s){const d=sDataOf(s);if(!d)return 'Not read';
@@ -3100,7 +3238,7 @@ function sStat(s){const d=sDataOf(s);if(!d)return 'Not read';
   if(s==='tcg'){const m=median(sTcgRows(d).map(r=>r.price));return m!=null?money(m):d.market!=null?'mkt '+money(d.market):timeAgo(d.at)}
   const f=sFilter(d.items).list;if(!f.length)return timeAgo(d.at);const pr=f.map(sTot);return s==='ebaySold'?f.length+' · '+money(median(pr)):'from '+money(Math.min(...pr))}
 function sRenderTabs(){if(!SEALED.prod)return;
-  $('#sp-stabs').innerHTML=Object.keys(S_SRC).map(s=>`<button class="stab ${s===SEALED.tab?'on':''}" role="tab" aria-selected="${s===SEALED.tab}" data-sstab="${s}"><b>${S_SRC[s].title}</b><small class="${sDataOf(s)?'ok':''}">${esc(sDataOf(s)?sStat(s):'')}</small></button>`).join('');
+  $('#sp-stabs').innerHTML=sTabs().map(s=>`<button class="stab ${s===SEALED.tab?'on':''}" role="tab" aria-selected="${s===SEALED.tab}" data-sstab="${s}"><b>${S_SRC[s].title}</b><small class="${sDataOf(s)?'ok':''}">${esc(sDataOf(s)?sStat(s):'')}</small></button>`).join('');
   for(const s of Object.keys(S_SRC))$('#sp-src-'+s).hidden=s!==SEALED.tab;
   {const h=$('#sp-helper');h.textContent='Helper not installed';h.parentElement.hidden=helperOn();if(helperOn())h.parentElement.style.display='none';else h.parentElement.style.display=''}}
 function sRenderAll(){for(const s of Object.keys(S_SRC))sRenderSrc(s);sRenderTabs()}
@@ -3113,7 +3251,7 @@ function sRenderSrc(s){const el=$('#sp-src-'+s);const d=sDataOf(s);const rs=s===
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-sread="${rs}" ${ebBusy(sKey(),s)?'disabled':''}>${ebBusy(sKey(),s)?'Reading eBay…':d?'↻ Read again':esc(S_SRC[s].btn)}</button>${!isT&&ebOn()?`<button class="btn" data-ebopen="${s}" title="Open this eBay search in its own tab">Open eBay</button>`:''}<button class="btn" data-spaste="${rs}">Paste</button>
    <span class="when">${d?'Read '+timeAgo(d.at)+(d.via==='paste'?' (pasted)':''):''}</span></div>
    <p class="xi">${isT&&fastOn()&&!fastPaused()?'Reads in the background, no new tab.':!isT&&ebOn()?ebHint():'Opens the page in a new tab; the helper reads it and sends the numbers back here.'} <b>Paste</b> takes text you copied from the page. Numbers stay on this phone for 24 hours.${s==='ebaySold'||s==='ebayList'?' Listings that are left out each say why; ＋ Count it adds one back.':''}</p>
-   <div class="paste" hidden><textarea rows="4" placeholder="On the ${isT?'TCGplayer':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${rs}">Use pasted text</button></div></div>${body}${d&&!isT?sEbayTable(d,s,vs):''}`;tidyInfo(el,'is-'+s)}
+   <div class="paste" hidden><textarea rows="4" placeholder="On the ${isT?'TCGplayer':'eBay'} page: select all, copy, paste here"></textarea><div class="row" style="margin-top:6px"><button class="btn sm dark" data-sparse="${rs}">Use pasted text</button></div></div>${body}${d&&!isT?sEbayTable(d,s,vs):''}${!isT&&SEALED.prod&&sAsia(SEALED.prod.lang)?`<a class="btn" style="margin-top:10px" href="${esc(sLinks().pc)}" target="_blank" rel="noopener">Check on PriceCharting ↗</a>`:''}`;tidyInfo(el,'is-'+s)}
 function sTcgListTable(d){const all=(d.listings||[]).filter(r=>r.price>0).slice().sort((a,b)=>sTot(a)-sTot(b));
   if(!all.length)return `<p class="note">${d.sealed?'Nobody has this listed on TCGplayer right now.':'No listings came through. Update the helper (red dot on the Helper button) and tap Read again.'}</p>`;
   const pr=all.map(sTot),units=all.reduce((a,r)=>a+(r.qty||1),0),low3=pr.slice(0,3);
@@ -3181,7 +3319,8 @@ $('#sp-view').addEventListener('click',e=>{const t=e.target;
     gotLive(sKey(),s,{...r,sealed:true,at:Date.now(),via:'paste'});return}
   const ov=t.closest('[data-sov]');if(ov){sSetOv(ov.dataset.sov,ov.dataset.v||null);return}
   if(t.closest('#sp-back'))sCloseView()});
-$('#sp-results').addEventListener('click',e=>{if(e.target.closest('[data-spmore]')){SEALED.shown+=12;const y=scrollY;sRenderResults(true);scrollTo(0,y);return}
+$('#sp-results').addEventListener('click',e=>{if(e.target.closest('[data-sptype]')){const q=$('#sp-q-in').value.trim();if(q)openSealed(sAsiaTyped(SEALED.lang,q));return}
+  if(e.target.closest('[data-spmore]')){SEALED.shown+=12;const y=scrollY;sRenderResults(true);scrollTo(0,y);return}
   const a=e.target.closest('[data-sp]');if(a){openSealed(SEALED.results[+a.dataset.sp]);return}
   const b=e.target.closest('[data-sprec]');if(b){const r=ls.get('sealedRecent',[]).filter(x=>x.lang===SEALED.lang)[+b.dataset.sprec];if(r)openSealed(r)}});
 $('#sp-q-in').addEventListener('input',()=>{clearTimeout(SEALED.timer);SEALED.timer=setTimeout(sDoSearch,250)});
@@ -3283,13 +3422,13 @@ function pfCard(c,p){const lang=p.lang||c.plang||c.lang,en=c.lang!=='ja';const o
   if(c.gid)e.ref.g=String(c.gid);if(c.spPick||c.spLabel)e.ref.sp=c.spPick||c.spLabel;
   const pr=e.ref.sp||p.print;if(pr)e.print=pr;if(p.grade)e.grade=p.grade;if(p.cond)e.from=p.cond;return e}
 const LANG_LABEL={...PLANG,ko:'Korean',zh:'Chinese'};
-const pfSealed=(r,p)=>({kind:'sealed',label:r.name.slice(0,80),set:r.set,lang:r.lang,img:tcgImgUrls(r.pid)[0],era:pfEra('',r.set),ref:{t:'s',id:String(r.pid),l:r.lang}});
+const pfSealed=(r,p)=>({kind:'sealed',label:r.name.slice(0,80),set:r.set,lang:r.lang,img:(a=>a?a.jp?tcgImgUrls(a.jp)[0]:'':sAsia(r.lang)?'':tcgImgUrls(r.pid)[0])(sAsiaOf(r)),era:(sAsiaOf(r)||{}).era||pfEra('',r.set),ref:{t:'s',id:String(r.pid),l:r.lang}});
 async function pfSearch(text){const p=pfParse(text);if(!p.q)return {p,secs:[],failed:false};let failed=false;
   const sealed=async l=>{try{const d=await sealedData(l);const multi=/\[set of|\bcase\b|art bundle/i,l0=sealedSearch(d.rows,p.q);return (multi.test(p.q)?l0:[...l0.filter(r=>!multi.test(r.name)),...l0.filter(r=>multi.test(r.name))]).map(r=>pfSealed(r,p))}catch{failed=true;return []}};
   const cards=async()=>{try{const {out}=await allSearch((p.q+' '+(PF_SETWORD[p.lang]||'')).trim(),'','');return out.filter(c=>!c.custom&&!c.own)}catch{failed=true;return []}};
   const secs=[],add=(t,l)=>{if(l.length)secs.push({t,items:l.map(e=>({...e,...(p.qty?{qty:p.qty}:{}),...(p.paid!==''?{bought:p.paid}:{})}))})};
   const addCards=l=>{const by=new Map();for(const c of l){const k=c._sec||'Cards';if(!by.has(k))by.set(k,[]);by.get(k).push(pfCard(c,p))}for(const [k,v] of by)add(k==='English'||k==='Japanese'?k+' cards':k,v)};
-  const addSealed=async()=>{const [en,ja]=await Promise.all([p.lang&&p.lang!=='en'?[]:sealed('en'),p.lang&&p.lang!=='ja'?[]:sealed('ja')]);add('Sealed product',en);add('Japanese sealed product',ja);return en.length+ja.length};
+  const addSealed=async()=>{const [en,ja]=await Promise.all([p.lang&&p.lang!=='en'?[]:sealed('en'),p.lang&&p.lang!=='ja'?[]:sealed('ja')]);const as=sAsia(p.lang)?await sealed(p.lang):[];add(S_LNG[p.lang]+' sealed product',as);add('Sealed product',en);add('Japanese sealed product',ja);return en.length+ja.length+as.length};
   if(p.kind==='sealed'){if(!await addSealed()){const o=p.lang==='ja'?'en':p.lang?'':null;if(o!==null)add('No '+(LANG_LABEL[p.lang]||'')+' one listed. English sealed product',(await sealed('en')).map(e=>({...e,lang:p.lang||e.lang})));if(!secs.length)addCards(await cards())}}
   else if(p.kind==='slab')addCards(await cards());
   else{const c=await cards();addCards(c);await addSealed()}
@@ -3303,7 +3442,7 @@ function pfPickPrint(r,pid){let i=pid?prints.findIndex(p=>String(p.pid)===String
   if(i>0){pIdx=i;renderCard()}}
 async function pfOpen(r,old){
   const ref=r.ref;
-  if(ref&&ref.t==='s'){openSealed({pid:+ref.id,name:r.label,set:r.set||'',lang:ref.l});show('sealed');window.scrollTo(0,0);return true}
+  if(ref&&ref.t==='s'){openSealed({pid:sAsia(ref.l)?String(ref.id):+ref.id,name:r.label,set:r.set||'',lang:ref.l});show('sealed');window.scrollTo(0,0);return true}
   let m=null,pid='';
   if(ref){const [n,o]=String(r.num||'').split('/');m={id:ref.id,lang:ref.l,name:r.label,localId:n,official:/^\d+$/.test(o||'')?+o:o,setName:r.set,image:undefined,gid:ref.g};
     if(ref.l!=='ja'&&PLANG[r.lang])m.plang=r.lang;if(ref.sp)PICK_SP={id:ref.id,label:ref.sp};else PICK_SP=null}
