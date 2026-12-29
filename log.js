@@ -202,7 +202,7 @@ function cloudStart(){
   LOG = {shows:applyDraft(REMOTE_SHOWS, SYNC.shows), lastBackup:load("ccs.lastBackup","")}; csync.err = ""; loadCatalog(); }
 // the code was replaced or turned off: anything not synced stays on the phone for when they're back
 function kicked(){ syncSave(); try{ localStorage.removeItem(CLOUD_STORE); }catch(e){} cloudOut("That login code has been replaced or turned off. Enter your new one."+(pendingCount() ? " Changes that weren't synced are still on this phone." : "")); }
-function cloudOut(msg){ clearTimeout(csync.timer); CM = false; CL = null; STATUS = "locked"; LOG = {shows:[], lastBackup:""}; REMOTE_SHOWS = []; SYNC = loadDraft(SYNC_KEY); state.view = "lock"; state.signMsg = msg||""; state.people = null; state.backupPanel = null; render(); tabBadge(); tell(); }
+function cloudOut(msg){ clearTimeout(csync.timer); CM = false; CL = null; STATUS = "locked"; LOG = {shows:[], lastBackup:""}; REMOTE_SHOWS = []; SYNC = loadDraft(SYNC_KEY); state.view = "lock"; state.signMsg = msg||""; state.people = null; state.backupPanel = null; state.mycode = false; render(); tabBadge(); tell(); }
 function signOut(){ var go = function(){ if(!CM) return; syncSave(); if(pendingCount() && !confirm("Some changes haven't synced yet. They stay on this phone and sync when you sign in here again. Sign out now?")) return;
     try{ localStorage.removeItem(CLOUD_STORE); }catch(e){} cloudOut(); }; pendingCount() ? cloudSync().then(go) : go(); }
 function money0(shows){ var keep = LOG.shows, t; LOG.shows = shows; t = logStats(); LOG.shows = keep; return t; }
@@ -249,21 +249,44 @@ function renderSign(){
       $("cs-key").value = ""; $("cs-code").value = r.code; $("cs-kmsg").innerHTML = 'Your login code: <b class="ccode">'+esc(r.code)+'</b>Save it in your password manager or Notes now, then tap <b>Sign in</b> above.'+(r.again?' Your old code no longer works.':''); },
       function(err){ busy = false; $("cs-kmsg").textContent = err.message; }); };
 }
+// from the owner's invite link: type a name, get your own log and code
+function renderJoin(){
+  root.innerHTML = '<form class="flock sign" id="cjoin" autocomplete="off"><h2>Make your Profit Log</h2><p>You\'ve been invited to keep your own profit log here. It\'s separate from everyone else\'s. The person who runs this site can open the database, so they could see your numbers.</p>'+
+    '<input id="cj-name" type="text" maxlength="40" placeholder="Your name" aria-label="Your name" autocomplete="off">'+
+    '<button class="btn primary" type="submit">Create my log</button><div class="msg" id="cj-msg" role="status"></div><button class="btn ghost" type="button" id="cj-have">I already have a login code</button></form>';
+  var $ = function(i){ return document.getElementById(i); }, busy = false;
+  $("cj-have").onclick = function(){ state.invite = ""; if(state.view==="join") state.view = STATUS==="open" ? "signin" : "lock"; render(); };
+  $("cjoin").addEventListener("submit", function(e){ e.preventDefault(); if(busy) return; var n = $("cj-name").value.trim(); if(!n){ $("cj-msg").textContent = "Enter your name."; return; }
+    busy = true; $("cj-msg").textContent = "Creating…";
+    cloudApi("POST", "/api/join", {invite:state.invite, name:n}).then(function(r){ state.invite = ""; state.join = r.code; state.mycode = true;
+      return signIn(r.code).catch(function(err){ state.signMsg = "Your log is made and your login code is filled in: save it, then tap Sign in. ("+err.message+")"; state.view = STATUS==="open" ? "signin" : "lock"; render(); }); },
+      function(err){ busy = false; if($("cj-msg")) $("cj-msg").textContent = err.message; }); });
+}
+function dashed(c){ return String(c||"").match(/.{1,4}/g).join("-"); }
+function myCodeHtml(){ return CM && state.mycode ? '<div class="bk-panel pcode" id="myc"><b>Your login code</b><b class="ccode">'+esc(dashed(CL.code))+'</b><p class="sub">Save it in your password manager or Notes. It opens your log on a new phone, or if this browser forgets you. Don\'t share it.</p><div class="bk-acts"><button class="btn primary" id="myc-copy">Copy code</button><button class="btn ghost" id="myc-ok">I saved it</button></div></div>' : ""; }
+function inviteUrl(c){ return location.origin+location.pathname+"#invite="+c; }
 function inviteText(name, code){ return "Hi "+name+"! Here's your own Profit Log on Chaundoo Card Scan. Open "+location.origin+location.pathname+"#join="+code+" and tap Sign in. Your login code is "+code+" (keep it private and save it somewhere, you'll need it for a new phone)."; }
 function peopleHtml(){ var P = state.people; if(!P) return "";
   return '<div class="bk-panel" id="ppl"><b>Friends and family</b><p class="sub">Everyone gets their own separate log. The site won\'t show you theirs, but as the owner of the cloud account you could open the database, so let them know.</p>'+
     (P.msg ? '<p class="notice" role="status">'+esc(P.msg)+'</p>' : '')+
     (P.code ? '<div class="pcode"><span>'+esc(P.code.name)+'\'s login code</span><b class="ccode">'+esc(P.code.code)+'</b><p class="sub">It\'s only shown now. If it gets lost, make a new one.</p><button class="btn primary" id="ppl-copy">Copy invite</button></div>' : '')+
+    (P.list ? '<div class="pinv">'+(P.invite ? '<b>Invite link is on</b><p class="sub">Send it to friends. They tap it, type their name and get their own log and code. Anyone with the link can join, up to 40 people.</p><p class="plink">'+esc(inviteUrl(P.invite))+'</p><div class="pbtn"><button class="btn primary" id="inv-copy">Copy link</button><button class="btn" data-inv="new">New link</button><button class="btn" data-inv="off">Turn off</button></div>' : '<b>Let friends join by themselves</b><p class="sub">Make one link to send to everyone. You can turn it off any time.</p><button class="btn primary" data-inv="on">Make an invite link</button>')+'</div>' : '')+
     (P.list ? P.list.map(function(x){ return '<div class="prow'+(x.off?' poff':'')+'"><span><b>'+esc(x.name)+'</b><small>'+(x.owner?'You · ':x.off?'Turned off · ':'')+x.shows+' card show'+(x.shows===1?'':'s')+' · '+(x.seen?'last here '+fmtDate(x.seen):'not signed in yet')+'</small></span>'+
       (x.owner ? '' : '<span class="pbtn">'+(x.off ? '<button class="btn sm" data-pact="on" data-pid="'+esc(x.id)+'">Turn on</button><button class="btn sm danger" data-pact="delete" data-pid="'+esc(x.id)+'">Delete</button>' : '<button class="btn sm" data-pact="code" data-pid="'+esc(x.id)+'">New code</button><button class="btn sm" data-pact="off" data-pid="'+esc(x.id)+'">Turn off</button>')+'</span>')+'</div>'; }).join("") : '<p class="sub">Loading…</p>')+
     '<form id="ppl-add" class="padd1"><input id="ppl-name" maxlength="40" placeholder="Name" aria-label="Name of the person to add" autocomplete="off"><button class="btn primary">Add person</button></form><div class="bk-acts"><button class="btn ghost" id="ppl-close">Close</button></div></div>'; }
-function loadPeople(x){ state.people = Object.assign({list:state.people && state.people.list}, x||{}); render(true); return api("GET", "/api/people").then(function(r){ if(!state.people) return; state.people.list = r.people; render(true); }, function(e){ if(!state.people) return; state.people.msg = e.message; render(true); }); }
+function loadPeople(x){ state.people = Object.assign({list:state.people && state.people.list, invite:state.people && state.people.invite}, x||{}); render(true); return api("GET", "/api/people").then(function(r){ if(!state.people) return; state.people.list = r.people; state.people.invite = r.invite; render(true); }, function(e){ if(!state.people) return; state.people.msg = e.message; render(true); }); }
 function bindCloud(){ var $ = function(i){ return document.getElementById(i); };
   if($("cl-go")) $("cl-go").onclick = function(){ state.view = "signin"; render(); };
   if($("cl-ppl")) $("cl-ppl").onclick = function(){ if(state.people){ state.people = null; render(true); } else loadPeople(); };
   if($("cl-old")) $("cl-old").onclick = function(){ state.backupPanel = {mode:"days"}; render(true); api("GET", "/api/backups").then(function(r){ state.backupPanel = {mode:"days", days:r.backups}; render(true); }, function(e){ state.backupPanel = {mode:"msg", msg:e.message}; render(true); }); };
   root.querySelectorAll("[data-day]").forEach(function(b){ b.onclick = function(){ b.disabled = true; api("GET", "/api/backups/"+b.getAttribute("data-day")).then(function(r){ state.backupPanel = {mode:"confirm", shows:r.shows.map(normShow)}; render(true); }, function(e){ state.backupPanel = {mode:"msg", msg:e.message}; render(true); }); }; });
+  if($("cl-code")) $("cl-code").onclick = function(){ state.mycode = !state.mycode; render(true); var p = $("myc"); if(p) p.scrollIntoView({block:"center"}); };
+  if($("myc")){ $("myc-ok").onclick = function(){ state.mycode = false; render(true); }; $("myc-copy").onclick = function(){ copyText(dashed(CL.code)).then(function(){ $("myc-copy").textContent = "Copied"; }, function(){ $("myc-copy").textContent = "Couldn't copy"; }); }; }
   if(!$("ppl")) return;
+  root.querySelectorAll("[data-inv]").forEach(function(b){ b.onclick = function(){ var a = b.getAttribute("data-inv");
+    if(a!=="on" && !confirm(a==="new" ? "Make a new link? The old one stops working. People who already joined keep their logs." : "Turn off the invite link? People who already joined keep their logs.")) return;
+    b.disabled = true; api("POST", "/api/invite", {on:a!=="off"}).then(function(){ loadPeople(); }, function(e){ loadPeople({msg:e.message}); }); }; });
+  if($("inv-copy")) $("inv-copy").onclick = function(){ copyText("Track your card show profits on Chaundoo Card Scan. Tap this link, type your name and save the code it gives you: "+inviteUrl(state.people.invite)).then(function(){ $("inv-copy").textContent = "Copied. Paste it in a text"; }, function(){ $("inv-copy").textContent = "Couldn't copy"; }); };
   $("ppl-close").onclick = function(){ state.people = null; render(true); };
   $("ppl-add").onsubmit = function(e){ e.preventDefault(); var n = $("ppl-name").value.trim(); if(!n) return; api("POST", "/api/people/add", {name:n}).then(function(r){ loadPeople({code:r}); }, function(er){ loadPeople({msg:er.message}); }); };
   if($("ppl-copy")) $("ppl-copy").onclick = function(){ var c = state.people.code, b = $("ppl-copy"); copyText(inviteText(c.name, c.code)).then(function(){ b.textContent = "Copied. Send it to "+c.name; }, function(){ b.textContent = "Couldn't copy"; }); };
@@ -307,7 +330,7 @@ function renderBar(){
   var n = pendingCount(), st = document.getElementById("cl-st"); if(st) st.textContent = CM ? syncWord() : "";
   if(CM){ el.hidden = !(n && csync.err); el.innerHTML = el.hidden ? "" : "<b>"+esc(syncSummary())+' not synced yet</b><span class="bar-btns"><button class="btn primary" id="pb-sync">Try now</button></span><span class="msg" role="status">Saved on this phone. '+esc(csync.err)+"</span>";
     if(!el.hidden) document.getElementById("pb-sync").onclick = function(){ this.textContent = "Trying…"; cloudSync(); }; return; }
-  if(!n || state.view==="signin"){ el.hidden = true; el.innerHTML = ""; return; }
+  if(!n || state.view==="signin" || state.view==="join"){ el.hidden = true; el.innerHTML = ""; return; }
   var sent = SYNC.sentAt ? (Date.now()-SYNC.sentAt)/60000 : null, status = "";
   if(state.pairMsg) status = esc(state.pairMsg);
   else if(sent!=null && sent < 10) status = "Sent to GitHub. Press Create there if you haven’t, then tap Check in about a minute.";
@@ -612,7 +635,7 @@ function groupTable(ttl, groups, note){
     (note?'<p class="note">'+note+'</p>':'')+'</section>';
 }
 function renderLock(){
-  if(CLOUD && !state.oldLock) return renderSign();
+  if(CLOUD && !state.oldLock) return state.invite ? renderJoin() : renderSign();
   root.innerHTML = '<form class="flock" id="llock" autocomplete="off"><h2>Profit Log</h2><p>Enter your 4-digit passcode to open your profit log. You only need to do this once on each phone.</p>'+
     '<input id="llock-code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="Passcode">'+
     '<button class="btn primary" type="submit">Unlock</button><div class="msg" id="llock-msg" role="status"></div></form>';
@@ -705,14 +728,14 @@ function renderLog(){
   if(!logStorageOk) h += '<p class="notice">This browser is blocking storage for the site, so unsaved changes are lost if you close it. '+(CM?'Wait for “Synced” before leaving.':'Tap Save to GitHub before leaving.')+'</p>';
   if(state.notice) h += '<p class="notice" role="status">'+esc(state.notice)+'</p>';
   if(CLOUD && !CM) h += '<div class="notice cl-off"><span>Cloud saving is ready: no more Save to GitHub.</span><button class="btn primary" id="cl-go">Sign in</button></div>';
-  h += backupPanelHtml()+peopleHtml();
+  h += myCodeHtml()+backupPanelHtml()+peopleHtml();
   if(!LOG.shows.length){
     h += '<div class="empty log-empty"><b>No card shows logged yet.</b><br>Tap <b>Log a card show</b>, add the cards you bought and what they sold for, and your profit, money per hour and chart show up here.<br><span class="sub">Tip: on a card page, <b>Add to Profit Log</b> logs the card you just scanned.</span></div>';
   } else {
     h += '<div class="seg log-tabs" role="tablist" aria-label="Profit log views">'+[["overview","Overview"],["breakdowns","Breakdowns"],["accuracy","Price accuracy"]].map(function(x){ return '<button role="tab" data-ltab="'+x[0]+'" aria-pressed="'+(tab===x[0])+'" aria-selected="'+(tab===x[0])+'">'+x[1]+'</button>'; }).join("")+'</div>';
     h += tab==="breakdowns" ? logBreakdowns() : tab==="accuracy" ? vendorPctHtml()+logAccuracy() : logOverview(t);
   }
-  h += '<div class="log-lockrow">'+(CM && CL.owner ? '<button class="btn ghost" id="cl-ppl">👥 Friends and family</button>' : '')+'<button class="btn ghost" id="loglock">'+(CM ? 'Sign out on this device' : '🔒 Lock on this device')+'</button></div>';
+  h += '<div class="log-lockrow">'+(CM && CL.owner ? '<button class="btn ghost" id="cl-ppl">👥 Friends and family</button>' : '')+(CM ? '<button class="btn ghost" id="cl-code">My login code</button>' : '')+'<button class="btn ghost" id="loglock">'+(CM ? 'Sign out on this device' : '🔒 Lock on this device')+'</button></div>';
   h += '<div class="bk-foot"><span class="sub">Backup: '+(LOG.lastBackup ? 'last saved '+fmtDate(LOG.lastBackup) : 'never saved')+'</span><button class="btn ghost" id="bk-save">Save backup</button><button class="btn ghost" id="bk-restore">Restore</button>'+(CM ? '<button class="btn ghost" id="cl-old">Older versions</button>' : '')+'</div>';
   root.innerHTML = h;
   document.getElementById("quick-go").addEventListener("click", function(){ state.quick = !state.quick; render(true); var n = root.querySelector("#quick-f .fnd-q"); if(n) n.focus(); });
@@ -893,6 +916,7 @@ function render(keepScroll){
     document.getElementById("log-retry").onclick = function(){ STATUS = "loading"; render(); init(); }; }
   else if(STATUS==="locked") renderLock();
   else if(state.view==="signin") renderSign();
+  else if(state.view==="join") renderJoin();
   else if(state.view==="show") renderShow();
   else { state.view = "log"; renderLog(); }
   renderBar();
@@ -914,7 +938,11 @@ function boot(){
   root = document.getElementById("log-root"); if(!root) return;
   var jm = CLOUD && /^#join=([\w-]{16,24})$/i.exec(location.hash);
   if(jm){ try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){} state.join = jm[1].toUpperCase(); }
+  var iv = CLOUD && /^#invite=([\w-]{16,24})$/i.exec(location.hash);
+  if(iv){ try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){} state.invite = iv[1]; }
   init();
+  if(iv) setTimeout(function(){ var t = document.querySelector('.tab[data-v="log"]'); if(t) t.click();
+    if(CM){ state.invite = ""; state.notice = "You already have a log here, signed in as "+CL.name+". The invite link is for people who don't have one yet."; } else if(STATUS==="open" || (initP && load(KEY_STORE, null))) state.view = "join"; render(); }, 0);
   if(jm) setTimeout(function(){ var t = document.querySelector('.tab[data-v="log"]'); if(t) t.click(); if(CM && CL.code===state.join.replace(/-/g,"")){ state.join = ""; return; }
     if(STATUS==="open"){ state.view = "signin"; state.signMsg = CM ? "You're signed in as "+CL.name+" here. Signing in with this code switches to the other log." : ""; } render(); }, 0);
   if(CLOUD){ window.addEventListener("online", function(){ if(CM) cloudSync(); });

@@ -256,6 +256,7 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
 #v-log .ccode{display:block;font-size:19px;letter-spacing:.05em;margin:6px 0;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
 #v-log .cl-off{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #v-log .pcode{border:1px solid var(--gold);border-radius:12px;padding:12px;margin:10px 0}#v-log .prow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}#v-log .prow small{display:block;color:var(--muted)}#v-log .poff b{opacity:.6}#v-log .pbtn{display:flex;gap:6px}
+#v-log .pinv{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}#v-log .pinv .pbtn{flex-wrap:wrap}#v-log .plink{font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;user-select:all;-webkit-user-select:all}
 #v-log .padd1{display:flex;gap:8px;margin:12px 0}#v-log .padd1 input{flex:1 1 auto;min-width:0;padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-family:inherit}#v-log .pdays{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#v-log .pdays small{color:var(--muted)}
 #v-log .log-lockrow{gap:8px;flex-wrap:wrap;display:flex;justify-content:flex-end;margin-top:8px}
 #v-log .log-tabs{margin-top:14px;display:flex;width:max-content;max-width:100%;overflow-x:auto}
@@ -434,7 +435,7 @@ html.phone .sw-nav{display:none}
 .ibtn{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font:italic 700 15px Georgia,serif;display:inline-flex;align-items:center;justify-content:center;padding:0;position:relative}
 .ibtn::after{content:"";position:absolute;inset:-7px}.ibtn[aria-expanded=true]{background:var(--gold-soft);color:var(--gold-ink);border-color:var(--gold)}
 .ibox{background:var(--surface-2);border-radius:12px;padding:10px 12px;margin:0 0 12px;text-align:left}.ibox .note{margin:0 0 8px!important}.ibox .note:last-child{margin:0!important}
-#kind-seg{display:grid;grid-template-columns:1fr 1fr;width:100%}#kind-seg button{padding:10px}
+#kind-seg[hidden]{display:none!important}#kind-seg{display:grid;grid-template-columns:1fr 1fr;width:100%}#kind-seg button{padding:10px}
 .kvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}
 .note{font-size:13px;color:var(--muted);margin:6px 0 0}
 .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
@@ -785,7 +786,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=7"></script>
+<script src="log.js?v=8"></script>
 <script>
 (()=>{
 'use strict';
@@ -2017,9 +2018,9 @@ const GRADES={PSA:['10','9','8','7','6','5','4','3','2','1'],other:['10','9.5','
 $('#g-sel').innerHTML=['PSA','CGC','BGS','TAG'].map(co=>`<optgroup label="${co}">${(GRADES[co]||GRADES.other).map(x=>`<option value="${co==='PSA'?x:co+' '+x}">${co} ${x}</option>`).join('')}</optgroup>`).join('');
 $('#g-sel').addEventListener('change',e=>setGrade(e.target.value));
 function renderGradeBar(){const g=psaG();
-  $$('#kind-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.k==='psa')===!!g));
+  $('#kind-seg').hidden=!kompOn();$$('#kind-seg button').forEach(b=>b.classList.toggle('on',(b.dataset.k==='psa')===!!g));
   $('#grade-row').hidden=!g;if(g)$('#g-sel').value=g;
-  $('#searchset').hidden=!!g;$('#stabs').hidden=!!g;
+  $('#searchset').hidden=$('#stabs').hidden=!!g&&kompOn();
   {const cf=$('#cond-field');if(cf)cf.hidden=!!g}}
 function setGrade(g){gradeBack=null;grade=g;if(g!=='raw')ls.set('psaLast',g);srcTab=g==='raw'?null:'komp';if(card)renderCard();else renderGradeBar()}
 $('#kind-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k==='raw')setGrade('raw');else if(!psaG())setGrade(String(ls.get('psaLast','10')))});
@@ -2110,12 +2111,14 @@ function srcStat(s){const d=live[s];if(!d)return 'Not read';
   if(s==='tcg'){const r=tcgRows(d).filter(x=>x.cc===cond);const m=median(r.map(x=>x.price));return m!=null?cond+' '+money(m):timeAgo(d.at)}
   const f=d.items?filterEbay(d.items).list:[];if(!f.length)return timeAgo(d.at);const pr=f.map(r=>r.price+(r.ship||0));
   return s==='ebaySold'?f.length+' · '+money(median(pr)):'from '+money(Math.min(...pr))}
-const srcKeys=()=>Object.keys(SRC).filter(s=>(s==='komp')===!!psaG()); // slabs: Komp (it already includes eBay). Raw: TCGplayer and eBay
+// Komp is for the owner's own use: friends signed in with their own code, and visitors, don't get Slab data
+const kompOn=()=>{const c=ls.get('cloud',null);return c?!!c.owner:!!ls.get('logKey',null)};
+const srcKeys=()=>Object.keys(SRC).filter(s=>(s==='komp')===(!!psaG()&&kompOn())); // slabs: Komp (it already includes eBay). Raw: TCGplayer and eBay
 function hintFor(s){const g=psaG();if(!g)return SRC[s].hint;
   return s==='ebaySold'?'PSA '+g+' slabs that actually sold on eBay. The search uses eBay\'s own Grade and Grader filters, so a PSA '+g+' slab still counts even if its title never says so. Other graders (BGS, CGC, TAG…), other grades, half grades, qualified grades (OC, ST…), signed slabs and raw "PSA ready" cards are left out, and the printing you picked (normal, holo, reverse) still has to match.'
     :'Cheapest PSA '+g+' Buy It Now listings right now for the printing you picked: the ceiling a buyer would pay.'}
 function renderTabs(){
-  if(!srcTab||(psaG()&&srcTab==='tcg')||!srcKeys().includes(srcTab))srcTab=psaG()?'komp':jpTwin||card.custom?'ebaySold':'tcg';
+  if(!srcTab||(psaG()&&srcTab==='tcg')||!srcKeys().includes(srcTab))srcTab=psaG()&&kompOn()?'komp':psaG()||jpTwin||card.custom?'ebaySold':'tcg';
   $('#stabs').innerHTML=srcKeys().map(s=>`<button class="stab ${s===srcTab?'on':''}" role="tab" aria-selected="${s===srcTab}" data-stab="${s}"><b>${SRC[s].title}</b><small class="${live[s]?'ok':''}">${esc(live[s]?srcStat(s):'')}</small></button>`).join('');
   for(const s of Object.keys(SRC))$('#src-'+s).hidden=s!==srcTab;
   
@@ -2875,7 +2878,7 @@ const CFZ_CONDS={NM:'nm',LP:'lp',MP:'mp',HP:'mp',DMG:'dmg'};
 function b64d(t){const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 let cfzLogP=null,cfzMapP=null;
 // the Profit Log now lives here (log.js); this reads it for the card page
-if(window.CCSLOG)CCSLOG.onChange(()=>{if(card&&!$('#v-card').hidden&&!document.activeElement.closest('#cfz-panel'))renderCfz()});
+let kompWas=kompOn();if(window.CCSLOG)CCSLOG.onChange(()=>{if(card&&kompWas!==kompOn()){kompWas=kompOn();srcTab=null;renderCard()}if(card&&!$('#v-card').hidden&&!document.activeElement.closest('#cfz-panel'))renderCfz()});
 async function cfzLog(){
   if(!window.CCSLOG)return {error:'not loaded',shows:[]};
   await CCSLOG.ready();const st=CCSLOG.status();

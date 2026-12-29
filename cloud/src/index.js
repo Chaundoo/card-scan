@@ -1,19 +1,22 @@
 /* CCS cloud: each person's Profit Log, behind their own login code.
    - A login code is 16 random characters. Only its SHA-256 is stored, so the database never holds a working code.
    - Every request says who it is with "Authorization: Bearer <code>" and can only reach that person's rows.
+   - Friends can also make their own log with the owner's invite link. The link can be replaced or turned off, and only makes empty logs.
    - The owner can add people, give someone a new code, and turn people off. No request here returns another person's log.
    - SETUP_KEY is a secret set in the Cloudflare dashboard (never in this repo). It makes the owner's first code, or a new one if it's lost.
    - Each save names the version it was based on, so two phones can't overwrite each other: the loser gets the newer copy back to merge.
    - Once a day a copy of every changed log goes into "backups": 60 days of dailies, and the 1st of each month for good. */
+const SETTINGS = `CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`;
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, owner INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT 0, backed INTEGER NOT NULL DEFAULT 0, made TEXT NOT NULL, seen TEXT)`,
   `CREATE TABLE IF NOT EXISTS shows (person TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (person, id)) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS shows_rev ON shows (person, rev)`,
   `CREATE TABLE IF NOT EXISTS backups (person TEXT NOT NULL, day TEXT NOT NULL, shows INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (person, day))`,
   `CREATE TABLE IF NOT EXISTS tries (hour TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
+  SETTINGS,
 ];
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
-const MAX_BODY = 1500000, MAX_SHOW = 300000, MAX_BATCH = 15, MAX_SHOWS = 3000, MAX_PEOPLE = 40;
+const MAX_BODY = 1500000, MAX_SHOW = 300000, MAX_BATCH = 15, MAX_SHOWS = 3000, MAX_PEOPLE = 40, MAX_JOINS = 15; // joins per day
 
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const now = () => new Date().toISOString();
@@ -82,9 +85,26 @@ async function putLog(req, env, p) {
   return { rev, saved, newer };
 }
 
+const getInvite = async env => { try { return (await env.DB.prepare("SELECT v FROM settings WHERE k = 'invite'").first())?.v || null; } catch (e) { if (/no such table/i.test(e.message)) return null; throw e; } };
+async function setInvite(req, env, me) {
+  if (!me.owner) throw new Fail(403, 'Only the owner can do that.');
+  const b = await read(req), v = b.on ? clean(newCode()) : ''; await env.DB.prepare(SETTINGS).run();
+  await env.DB.prepare("INSERT INTO settings VALUES ('invite', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(v).run(); return { invite: v || null };
+}
+// someone with the invite link makes their own log. Everything is checked in the insert itself, so many at once can't slip past the limits
+async function join(req, env) {
+  const b = await read(req), inv = clean(b.invite), name = nameOf(b.name), want = await getInvite(env);
+  if (!want || await hash(inv) !== await hash(want)) throw new Fail(403, 'This invite link isn\'t on anymore. Ask for a new one.');
+  const code = newCode(), at = now();
+  const r = await env.DB.prepare(`INSERT INTO people (id, name, code, made) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM people) < ?5 AND (SELECT COUNT(*) FROM people WHERE substr(made, 1, 10) = ?6 AND owner = 0) < ?7 AND NOT EXISTS (SELECT 1 FROM people WHERE lower(name) = lower(?2))`)
+    .bind(newId(), name, await hash(clean(code)), at, MAX_PEOPLE, at.slice(0, 10), MAX_JOINS).run();
+  if (!r.meta.changes) { if (await env.DB.prepare('SELECT 1 FROM people WHERE lower(name) = lower(?)').bind(name).first()) throw new Fail(409, 'Someone already uses that name. Add an initial.'); throw new Fail(429, 'No more room right now. Ask the person who invited you.'); }
+  return { name, code };
+}
+
 async function people(req, env, me, act) {
   if (!me.owner) throw new Fail(403, 'Only the owner can do that.');
-  if (!act) { const r = await env.DB.prepare('SELECT id, name, owner, off, made, seen, (SELECT COUNT(*) FROM shows WHERE person = people.id AND gone = 0) AS shows FROM people ORDER BY owner DESC, name COLLATE NOCASE').all(); return { people: r.results }; }
+  if (!act) { const r = await env.DB.prepare('SELECT id, name, owner, off, made, seen, (SELECT COUNT(*) FROM shows WHERE person = people.id AND gone = 0) AS shows FROM people ORDER BY owner DESC, name COLLATE NOCASE').all(); return { people: r.results, invite: await getInvite(env) }; }
   const b = await read(req), code = newCode(), h = await hash(clean(code));
   if (act === 'add') { const n = nameOf(b.name), c = await env.DB.prepare('SELECT COUNT(*) AS n FROM people').first(); if (c.n >= MAX_PEOPLE) throw new Fail(400, 'That\'s the most people this can hold.');
     await env.DB.prepare('INSERT INTO people (id, name, code, made) VALUES (?, ?, ?, ?)').bind(newId(), n, h, now()).run(); return { name: n, code }; }
@@ -109,6 +129,7 @@ async function route(req, env) {
   const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), G = req.method === 'GET', P = req.method === 'POST';
   if (path === '' && G) return { ok: true, app: 'CCS cloud', ready: String(env.SETUP_KEY || '').length >= 12 };
   if (path === '/api/setup' && P) return setup(req, env);
+  if (path === '/api/join' && P) return join(req, env);
   if (!path.startsWith('/api/')) throw new Fail(404, 'Not found.');
   const me = await who(req, env); let m;
   if (path === '/api/me' && G) return { id: me.id, name: me.name, owner: !!me.owner };
@@ -116,6 +137,7 @@ async function route(req, env) {
   if (path === '/api/log' && P) return putLog(req, env, me);
   if (path === '/api/backups' && G) { const r = await env.DB.prepare('SELECT day, shows FROM backups WHERE person = ? ORDER BY day DESC LIMIT 100').bind(me.id).all(); return { backups: r.results }; }
   if ((m = path.match(/^\/api\/backups\/(\d{4}-\d\d-\d\d)$/)) && G) { const r = await env.DB.prepare('SELECT body FROM backups WHERE person = ? AND day = ?').bind(me.id, m[1]).first(); if (!r) throw new Fail(404, 'Not found.'); return { shows: JSON.parse(r.body) }; }
+  if (path === '/api/invite' && P) return setInvite(req, env, me);
   if (path === '/api/people' && G) return people(req, env, me, '');
   if ((m = path.match(/^\/api\/people\/(add|code|off|on|delete)$/)) && P) return people(req, env, me, m[1]);
   throw new Fail(404, 'Not found.');
