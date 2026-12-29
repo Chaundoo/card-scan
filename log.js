@@ -10,7 +10,7 @@
    Card names for older entries still come from the Card Flipz card list (same site, read only). */
 (function(){
 'use strict';
-var DATA_REPO = "Chaundoo/card-scan", SYNC_KEY = "ccs.sync", KEY_STORE = "ccs.logKey", NOTES_MAX = 5000, CFZ = "/card-flipz/";
+var DATA_REPO = "Chaundoo/card-scan", SYNC_KEY = "ccs.sync", KEY_STORE = "ccs.logKey", NOTES_MAX = 5000, INOTE_MAX = 500, CFZ = "/card-flipz/";
 var root = null, state = {view:"loading", showId:null, logTab:null, notice:"", backupPanel:null, logConfirm:null, sxOpen:{}, pairMsg:"", quick:false, match:null};
 var LOG = {shows:[], lastBackup:""}, REMOTE_SHOWS = [], LOCK = null, KEY = null, STATUS = "loading", ERR = "";
 var cards = [], cardIdx = {}, ERAS = [], catalogP = null, chartMode = "show", resizeTimer = null, listeners = [];
@@ -40,7 +40,7 @@ function loadCatalog(){
     ERAS = man.eras || [];
     return Promise.all(ERAS.map(function(e){ return fetch(CFZ+"eras/"+e.id+"/"+e.id+".json").then(function(r){ return r.json(); })
       .then(function(d){ (d.cards||[]).forEach(function(c){ c.era = e.id; cards.push(c); cardIdx[c.id] = c; }); }).catch(function(){}); }));
-  }).then(function(){ if(STATUS==="open" && !(document.activeElement && document.activeElement.classList.contains("fnd-q"))) render(true); }).catch(function(){});
+  }).then(function(){ if(STATUS==="open" && !(document.activeElement && (document.activeElement.classList.contains("fnd-q") || document.activeElement.tagName==="TEXTAREA"))) render(true); }).catch(function(){});
   return catalogP;
 }
 function cardById(id){ return id ? cardIdx[id] || null : null; }
@@ -91,6 +91,7 @@ function normSale(r){ r = r||{};
   var q = Math.round(Number(r.qty)); if(q>1 && q<1000) o.qty = q;
   if(r.ref && r.ref.id && (r.ref.t==="c" || r.ref.t==="s")){ o.ref = {t:r.ref.t, id:String(r.ref.id).slice(0,60), l:String(r.ref.l||"en").slice(0,5)};
     if(r.ref.g) o.ref.g = String(r.ref.g).slice(0,20); if(r.ref.sp) o.ref.sp = String(r.ref.sp).slice(0,80); }
+  if(r.note && String(r.note).trim()) o.note = String(r.note).slice(0,INOTE_MAX);
   if(r.img && /^https:\/\//.test(r.img)) o.img = String(r.img).slice(0,300);
   return o; }
 function canon(o){
@@ -399,7 +400,7 @@ function backupText(){
     L.push(sh.date+" · "+(sh.name||"Card show")+" · "+(s.hours||"?")+" h · profit "+signed(s.profit)+(s.perHour!=null?" · "+perHr(s.perHour):""));
     if(sh.notes) L.push("   Notes: "+sh.notes.replace(/\n/g,"\n   "));
     if(s.costs) L.push("   Fees and gas: $"+s.costs);
-    sh.sales.forEach(function(r){ L.push("   "+saleName(r)+" | bought $"+(Number(r.bought)||0)+" | "+(saleDone(r) ? (saleStatus(r)==="traded"?"traded for $":"sold $")+Number(r.sold)+" | "+signed(Number(r.sold)-(Number(r.bought)||0)) : "holding")+(r.batch?" | "+batchName(r.batch, sh):"")); });
+    sh.sales.forEach(function(r){ L.push("   "+saleName(r)+" | bought $"+(Number(r.bought)||0)+" | "+(saleDone(r) ? (saleStatus(r)==="traded"?"traded for $":"sold $")+Number(r.sold)+" | "+signed(Number(r.sold)-(Number(r.bought)||0)) : "holding")+(r.batch?" | "+batchName(r.batch, sh):"")+(r.note?" | note: "+r.note.replace(/\s+/g," "):"")); });
     L.push("");
   });
   L.push(BK_MARK, JSON.stringify({v:1, shows:LOG.shows}));
@@ -503,7 +504,7 @@ function logOverview(t){
     var mix = [[kc.card,"raw card","raw cards"],[kc.slab,"slab","slabs"],[kc.sealed,"sealed","sealed"]].filter(function(x){ return x[0]; }).map(function(x){ return x[0]+" "+(x[0]===1?x[1]:x[2]); }).join(" · ");
     h += '<section class="block"><h3>Still holding ('+hold.length+')</h3><p class="note" style="margin:0 0 8px">'+esc(mix)+(loose ? '. <b>'+loose+'</b> '+(loose===1?'is':'are')+' only typed text: tap <b>Find it</b> to add the picture, set and prices.' : '')+'</p><div class="plist">'+hold.map(function(x){ var r = x.r, d = detailLine(r);
       return '<div class="hold-row">'+picHtml(r, true)+'<button class="hold-main" data-show="'+esc(x.sh.id)+'" data-rid="'+esc(r.id)+'"><b>'+esc(baseName(r))+'</b>'+(d?'<span class="sub">'+esc(d)+'</span>':'')+rowTags(r)+'<span class="sub">'+(x.d==null?'':x.d+' day'+(x.d===1?'':'s')+' · ')+esc(x.sh.name||'Card show')+', '+fmtDate(x.sh.date)+'</span></button>'+
-        '<span class="hold-side"><b class="num">'+money(Number(r.bought)||0,0)+'</b>'+actBtn(r, x.sh)+'</span></div>'; }).join("")+'</div></section>'; }
+        '<span class="hold-side"><b class="num">'+money(Number(r.bought)||0,0)+'</b>'+actBtn(r, x.sh)+'</span>'+noteHtml(r)+'</div>'; }).join("")+'</div></section>'; }
   h += '<section class="block"><h3>Card shows</h3><div class="plist">'+sortedShows(false).map(function(sh){ var s = showStats(sh);
     return '<button class="show-row" data-show="'+esc(sh.id)+'"><span class="show-date">'+fmtDate(sh.date)+'</span><span class="show-main"><b>'+esc(sh.name||"Card show")+'</b><span class="sub">'+(s.hours? s.hours+' h · ' : '')+s.sold+' sold'+(s.unsold? ' · '+s.unsold+' holding':'')+(s.roi!=null?' · '+pct(s.roi)+' return':'')+'</span>'+(sh.notes ? '<span class="show-note">📝 '+esc(sh.notes.replace(/\s+/g," ").slice(0,90))+'</span>' : '')+'</span>'+
       '<span class="show-num"><b class="num '+(s.profit>=0?'':'neg-t')+'">'+signed(s.profit)+'</b><span class="sub'+(s.beats==null?'':s.beats?' pos-t':' neg-t')+'">'+(s.allIn!=null?perHr(s.allIn)+' all-in':'')+'</span></span></button>'; }).join("")+'</div></section>';
@@ -595,7 +596,18 @@ function actBtn(r){ if(!window.CCSFIND) return "";
   if(!isLinked(r)) return '<button class="btn sm" data-find="'+esc(r.id)+'">Find it</button>';
   if(r.lang==="ko" || r.lang==="zh" || (r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l)) return "";  // the site has no Korean or Chinese prices, and the English ones would mislead
   return '<button class="btn sm" data-price="'+esc(r.id)+'">Prices</button>'; }
+// a note on one item: tap to write, saves as you type
+function noteBtn(r){ return r.note ? '<button type="button" class="hnote-b" data-note="'+esc(r.id)+'" aria-label="Edit note">📝 '+esc(r.note)+'</button>' : '<button type="button" class="hnote-b add" data-note="'+esc(r.id)+'">＋ Add note</button>'; }
+function noteHtml(r){ return '<div class="hnote">'+noteBtn(r)+'</div>'; }
+function editNote(b){ var id = b.getAttribute("data-note"), x = rowById(id), host = b.parentNode; if(!x) return;
+  host.innerHTML = '<textarea maxlength="'+INOTE_MAX+'" rows="3" aria-label="Note for '+esc(baseName(x.r))+'" placeholder="Asking price, who’s interested, condition, when to sell…"></textarea>';
+  var t = host.firstChild, timer = null; t.value = x.r.note||""; t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+  function put(){ clearTimeout(timer); timer = null; var y = rowById(id); if(!y) return; var v = t.value.trim() ? t.value.slice(0,INOTE_MAX) : ""; if((y.r.note||"")===v) return; if(v) y.r.note = v; else delete y.r.note; saveLog(); }
+  t.addEventListener("input", function(){ clearTimeout(timer); timer = setTimeout(put, 600); });
+  t.addEventListener("blur", function(){ put(); var y = rowById(id); if(y && host.isConnected){ host.innerHTML = noteBtn(y.r); bindNotes(host); } }); }
+function bindNotes(el){ el.querySelectorAll("[data-note]").forEach(function(b){ b.addEventListener("click", function(){ editNote(b); }); }); }
 function bindActs(){
+  bindNotes(root);
   root.querySelectorAll("[data-find]").forEach(function(b){ b.addEventListener("click", function(){ var x = rowById(b.getAttribute("data-find")); if(!x) return; state.match = state.match===x.r.id && state.view==="show" ? null : x.r.id;
     if(state.view==="show"){ render(true); } else goLog(x.sh.id); toRow(x.r.id); }); });
   root.querySelectorAll("[data-price]").forEach(function(b){ b.addEventListener("click", function(){ var x = rowById(b.getAttribute("data-price")); if(!x) return; var was = b.textContent; b.disabled = true; b.textContent = "Opening…";
@@ -662,7 +674,7 @@ function renderShow(){
         '<label>'+(r.qty?'Paid for all '+r.qty:'Bought for')+'<input class="sb" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" value="'+esc(isNum(r.bought)?r.bought:"")+'"></label>'+
         '<label>'+(st==="traded"?'Trade value':'Sold for')+'<input class="ss" data-i="'+i+'" type="number" step="0.01" min="0" inputmode="decimal" placeholder="'+(st==="holding"?'Not sold yet':'')+'" value="'+esc(st!=="holding"&&isNum(r.sold)?r.sold:"")+'"></label></div>'+
         '<div class="meta">'+(p==null?(st==="holding"?'Holding · not counted yet':'Add the '+(st==="traded"?'trade value':'sale price')+' to count it'):'Profit <b class="num '+(p>=0?'pos-t':'neg-t')+'">'+signed(p)+'</b>')+(tags.length?' · '+esc(tags.join(' · ')):'')+(r.qty && isNum(r.bought)?' · '+money(Number(r.bought)/r.qty)+' each':'')+'</div>'+
-        '<div class="acts">'+actBtn(r)+'</div>'+(state.match===r.id?'<div class="matchp" id="matchp"></div>':'')+
+        '<div class="acts">'+actBtn(r)+'</div>'+(st==="holding"||r.note ? noteHtml(r) : '')+(state.match===r.id?'<div class="matchp" id="matchp"></div>':'')+
         '<details class="sx" data-sid="'+esc(r.id)+'"'+(state.sxOpen[r.id]?' open':'')+'><summary>More details</summary><div class="pfields sx-grid">'+
           '<label>Type<select class="sxf" data-f="kind" data-i="'+i+'">'+Object.keys(KINDS).map(function(k){ return '<option value="'+k+'"'+(kindOf(r)===k?' selected':'')+'>'+KINDS[k]+'</option>'; }).join("")+'</select></label>'+
           '<label>Language<select class="sxf" data-f="lang" data-i="'+i+'">'+Object.keys(LANGN).map(function(k){ return '<option value="'+k+'"'+(langOf(r)===k?' selected':'')+'>'+LANGN[k]+'</option>'; }).join("")+'</select></label>'+

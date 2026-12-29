@@ -3,12 +3,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Chaundoo Card Scan</title>
-<meta name="theme-color" content="#1b2540">
+<meta name="theme-color" content="#09090b">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <script>(function(){var g=function(k,d){try{var v=localStorage.getItem('ccs.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
-var t=g('theme','normal'),l=g('layout',null)||(Math.min(screen.width,innerWidth)<700?'phone':'desktop');
+var t=g('theme','dark')==='normal'?'normal':'dark',l=g('layout',null)||(Math.min(screen.width,innerWidth)<700?'phone':'desktop');
 document.documentElement.dataset.theme=t;document.documentElement.classList.add(l==='phone'?'phone':'desk')})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap">
@@ -22,7 +22,7 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
   --display:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;
   --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
-/* themes: light = :root, normal = navy (default), dark = near-black */
+/* themes: normal = navy, dark = near-black (default); :root only holds the shared fonts and fallbacks */
 :root[data-theme="normal"]{color-scheme:dark;
   --bg:#0e1322; --surface:#161d30; --surface-2:#1d2640; --ink:#e8ecf6; --muted:#9aa4c0; --line:#2a3452;
   --navy:#243056; --gold:#f0bd2a; --gold-soft:#3a3014; --gold-ink:#f6d677;
@@ -245,6 +245,11 @@ document.documentElement.dataset.theme=t;document.documentElement.classList.add(
 #v-log .snotes{width:100%;box-sizing:border-box;min-height:140px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:15px/1.5 inherit;font-family:inherit;resize:vertical}
 #v-log .notes-meta{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:12.5px}
 #v-log .notes-meta span:last-child{white-space:nowrap}
+#v-log .hold-row{flex-wrap:wrap}
+#v-log .hnote{flex:1 1 100%;min-width:0;margin-top:6px}
+#v-log .hnote-b{display:block;width:100%;text-align:left;border:0;background:var(--surface-2);border-radius:9px;padding:9px 11px;font-size:13.5px;line-height:1.4;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+#v-log .hnote-b.add{width:auto;background:none;padding:7px 0;color:var(--muted);font-weight:600;font-size:13px}
+#v-log .hnote textarea{display:block;width:100%;box-sizing:border-box;min-height:76px;padding:10px 11px;border:1px solid var(--gold);border-radius:9px;background:var(--surface-2);color:var(--ink);font-family:inherit;line-height:1.4;resize:vertical}
 #v-log .show-note{display:block;font-size:12.5px;color:var(--muted);font-style:italic;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 #v-log .log-lockrow{display:flex;justify-content:flex-end;margin-top:8px}
 #v-log .log-tabs{margin-top:14px;display:flex;width:max-content;max-width:100%;overflow-x:auto}
@@ -582,7 +587,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
     </div>
     <div class="viewctl">
       <div class="seg2" id="layout-seg" role="group" aria-label="Layout"><button data-layout="phone">📱 Phone</button><button data-layout="desktop">🖥 Desktop</button></div>
-      <div class="seg2" id="theme-seg" role="group" aria-label="Theme"><button data-theme="light">Light</button><button data-theme="normal">Normal</button><button data-theme="dark">Dark</button></div>
+      <div class="seg2" id="theme-seg" role="group" aria-label="Theme"><button data-theme="normal">Normal</button><button data-theme="dark">Dark</button></div>
     </div>
   </header>
 
@@ -768,7 +773,7 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   </div>
 </div>
 
-<script src="log.js?v=3"></script>
+<script src="log.js?v=4"></script>
 <script>
 (()=>{
 'use strict';
@@ -786,7 +791,7 @@ const S=Object.assign({vendor:70,target:25,fee:13.25,ship:1.5},ls.get('settings'
 window.CCSVENDOR=v=>{S.vendor=v;ls.set('settings',S);renderMath()}; // edited in the Profit tab (Price accuracy); only sets a logged card's expected sale price
 
 /* ---------- layout + theme ---------- */
-const THEME_BG={light:'#1b2540',normal:'#0e1322',dark:'#09090b'};
+const THEME_BG={normal:'#0e1322',dark:'#09090b'};
 function curLayout(){return document.documentElement.classList.contains('phone')?'phone':'desktop'}
 function applyLayout(l){const h=document.documentElement;h.classList.toggle('phone',l==='phone');h.classList.toggle('desk',l!=='phone');
   $$('#layout-seg button').forEach(b=>b.classList.toggle('on',b.dataset.layout===l));
@@ -799,10 +804,10 @@ function applyLayout(l){const h=document.documentElement;h.classList.toggle('pho
     if(l==='phone')['.chead','#comps','#math-panel','#pins-panel','#cfz-panel'].forEach(q=>{const el=cv.querySelector(q);if(el)cv.appendChild(el)})}
   window.dispatchEvent(new Event('resize'))}
 function applyTheme(t){document.documentElement.dataset.theme=t;$$('#theme-seg button').forEach(b=>b.classList.toggle('on',b.dataset.theme===t));
-  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=THEME_BG[t]||THEME_BG.normal}
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=THEME_BG[t]||THEME_BG.dark}
 $('#layout-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ls.set('layout',b.dataset.layout);applyLayout(b.dataset.layout)});
 $('#theme-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ls.set('theme',b.dataset.theme);applyTheme(b.dataset.theme)});
-applyLayout(curLayout());applyTheme(document.documentElement.dataset.theme||'normal');
+applyLayout(curLayout());applyTheme(document.documentElement.dataset.theme||'dark');
 
 /* ---------- tabs ---------- */
 function show(v){$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#helper-chip').classList.toggle('on',v==='help');['scan','card','sealed','recent','log','help'].forEach(x=>$('#v-'+x).hidden=x!==v);
