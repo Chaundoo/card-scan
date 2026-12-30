@@ -764,13 +764,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.24.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.24.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.24.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2105,12 +2105,12 @@ function saleLink(r){
   const q=new URLSearchParams({_nkw:kompBase()+' '+((live.komp||{}).grade||wantGrade()),LH_Sold:'1',LH_Complete:'1',ccsView:'1'});
   if(!/offer/.test(r.type)){q.set('_udlo',String(Math.floor(r.price)));q.set('_udhi',String(Math.ceil(r.price)))} // eBay shows the asking price on accepted offers
   return {u:'go.html?u='+encodeURIComponent('https://www.ebay.com/sch/i.html?'+q),t:'Find this sale on eBay',find:true}}
-function kompOpen(saved,look){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+wantGrade();
+function kompOpen(saved,look){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+(/^PSA/.test(wantGrade())?wantGrade():'PSA 10'); // the PSA copy's page has a Grade menu with the other companies in it
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
   if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,auto:!look&&kompAuto(),want:saved?null:kompWant(),label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
 let kompShow={k:'',n:10}; // how many sales are listed
-function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.22.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
+function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.24.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
   if(!g){el.innerHTML='';return}
   const offG=d&&d.grade&&d.grade!==g,x=d&&kompStats(d);$('#g-pop').textContent=d&&!offG&&d.pop||'–';
   const sk=key()+(d?d.at:'');if(kompShow.k!==sk)kompShow={k:sk,n:10};
@@ -2125,8 +2125,8 @@ function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompS
      `<p class="xi">These numbers come from the Komp page you opened. Median and range use the last 90 days of sales, or the newest 10 when a card rarely sells.${bad?' Pending, unverified and relisted sales are dimmed and not counted.':''}</p>`}
   const au=kompAuto(),lk=d&&(d.sales||[]).some(r=>{const l=saleLink(r);return l&&l.find});
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-kopen="${sv?'read':'search'}">${d?'↻ Read again':sv?'Read Komp':'Search Komp'}</button>${sv?'<button class="btn" data-kopen="look">View on Komp</button><button class="btn" data-kopen="search">Search again</button>':''}<span class="when">${d?'Read '+timeAgo(d.at):''}</span></div>
-   <p class="xi">${au?`<b>${d?'Read again':sv?'Read Komp':'Search Komp'}</b> opens this card on Komp, reads its sales once and brings you back here. If the card or grade on the page doesn't match, it stops and lets you decide.`:`<b>${sv?'Read Komp':'Search Komp'}</b> opens this card on Komp. Tap <b>Read this page</b> there, then come back.`}${sv?' <b>View on Komp</b> just opens the page. <b>Search again</b> looks the card up fresh, for when the wrong one was picked.':''} Numbers stay on this phone for 24 hours.${lk?' In the Link column, ↗ opens the sale itself and 🔍 searches eBay for it by price.':''}</p>
-   ${old?'<p class="msg bad" style="margin:0 0 12px">Update the helper to 1.22.0 (Helper button at the top) so each sale gets Komp\'s own link and the site it sold on.</p>':''}
+   <p class="xi">${au?`<b>${d?'Read again':sv?'Read Komp':'Search Komp'}</b> opens this card on Komp, picks ${esc(g)} in its Grade menu, reads those sales once and brings you back here. If the card doesn't match or that grade isn't there, it stops and tells you.`:`<b>${sv?'Read Komp':'Search Komp'}</b> opens this card on Komp. Tap <b>Read this page</b> there, then come back.`}${sv?' <b>View on Komp</b> just opens the page. <b>Search again</b> looks the card up fresh, for when the wrong one was picked.':''} Numbers stay on this phone for 24 hours.${lk?' In the Link column, ↗ opens the sale itself and 🔍 searches eBay for it by price.':''}</p>
+   ${old?'<p class="msg bad" style="margin:0 0 12px">Update the helper to 1.24.0 (Helper button at the top) so Komp switches to the company and grade you picked.</p>':''}
    <div class="paste" hidden><textarea rows="4" placeholder="On the slab's Komp page: select all, copy, paste here"></textarea><div class="row" style="margin:6px 0 12px"><button class="btn sm dark" data-kparse>Use pasted text</button></div></div>${body}
    <details class="searchset"><summary>Search settings</summary><label class="field" style="margin-top:10px"><span>Card words for Komp (the grade is added for you)</span><input id="k-q" autocomplete="off" value="${esc(kompBase())}"></label><label class="row" style="margin-top:12px"><input type="checkbox" id="k-auto" ${au?'checked':''} style="width:20px;height:20px"> Read by itself and bring me back</label><button class="btn sm" data-kpaste style="margin-top:12px">Paste text from Komp</button></details>`;
   tidyInfo(el,'i-komp');
@@ -2987,7 +2987,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.23.0',HELPER_NEWS='Comes back to CCS by itself after a clean TCGplayer read';
+const HELPER_LATEST='1.24.0',HELPER_NEWS='Slabs: opens the PSA copy on Komp, switches it to the company and grade you picked, and reads only those sales';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
