@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.25.0
+// @version      1.26.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.25.0';
+  const VER = '1.26.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -250,6 +250,7 @@
       for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
       all[key + '|' + src] = payload; await set('results', all); await set('rev', Date.now()); delivered[key + src] = payload.at;
     }));
+    let startRest = null;
     async function deliver(key) {
       if (!key) return;
       const all = await get('results', {});
@@ -258,8 +259,10 @@
         if (r && delivered[key + src] !== r.at) {
           window.postMessage({ ccs: 'result', key, source: src, payload: r }, location.origin);
           delivered[key + src] = r.at;
+          if (src === 'komp' && r.more && r.more.length && startRest) startRest(key, r);
         }
       }
+      const rest = all[key + '|kompRest']; if (rest && delivered[key + 'kompRest'] !== rest.at) { delivered[key + 'kompRest'] = rest.at; window.postMessage({ ccs: 'kompRest', key, payload: rest }, location.origin); }
     }
     if (gmx) document.documentElement.dataset.ccsFast = '1';
     window.addEventListener('message', async e => {
@@ -279,7 +282,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, auto: !!d.auto, all: !!d.all, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, back: !!d.back, chk: d.chk && typeof d.chk === 'object' ? d.chk : null, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, auto: !!d.auto, all: d.all === 'front' ? 'front' : !!d.all, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, back: !!d.back, chk: d.chk && typeof d.chk === 'object' ? d.chk : null, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -329,6 +332,25 @@
         if (d.ccs !== 'fastEbay' || !/^https:\/\/www\.ebay\.com\/sch\//.test(d.url || '')) return;
         line = line.catch(() => {}).then(() => readInTab(d)); // one eBay tab at a time
       });
+    }
+
+    /* the other companies and grades of a slab you just read on Komp (v1.26): the same card page once more, in a tab behind this one, so you
+       can look at your own grade meanwhile. One tab per read you asked for, and it's closed when it's done or doesn't answer. */
+    if (canTab) {
+      let mine = null;
+      startRest = async (key, r) => {
+        if (Date.now() - r.at > 5 * 60e3 || !/^https:\/\/app\.komptcg\.com\/card-results/.test(r.url || '')) return;
+        const did = await get('kompRestFor', null); if (did && did.key === key && did.at === r.at) return; await set('kompRestFor', { key, at: r.at });
+        const at = Date.now(), tell = state => window.postMessage({ ccs: 'kompRest', key, state }, location.origin);
+        if (mine) { const t = mine; mine = null; await shut(t); }
+        await set('pending_kompRest', { key, num: r.num || '', list: r.more, at, taken: false }); let t; tell('reading');
+        try { t = mine = await GM.openInTab(r.url, true) || {}; } catch (e) { tell('failed'); return; }
+        let seenAt = 0, heard = at;
+        while (mine === t) { await sleep(700); const got = (await get('results', {}))[key + '|kompRest'];
+          if (got && got.at >= at && got.at !== seenAt) { seenAt = heard = got.at; delivered[key + 'kompRest'] = got.at; window.postMessage({ ccs: 'kompRest', key, payload: got }, location.origin); if (got.done) break; }
+          if (Date.now() - heard > 45e3) { tell('failed'); break; } } // Safari may be holding the tab
+        if (mine === t) { mine = null; await set('pending_kompRest', null); await shut(t); }
+      };
     }
 
     /* photos for the sold slideshow: Card Scan asks for one listing at a time (the one on screen and the next).
@@ -442,7 +464,10 @@
      never loads other cards. Card Scan does the sorting out, this just hands over the page's text. ---------- */
   if (location.host === 'app.komptcg.com') {
     (async () => {
-      const p = await get('pending_komp', null); if (!p || Date.now() - p.at > PENDING_MAX) return; // your own Komp browsing is left alone
+      // opened behind Card Scan to read the other grades of the slab you just read. A Komp tab you're looking at is never taken for it
+      const rest = document.hidden ? await get('pending_kompRest', null) : null, behind = !!(rest && !rest.taken && Date.now() - rest.at < 90e3 && location.pathname.startsWith('/card-results'));
+      if (behind) await set('pending_kompRest', { ...rest, taken: true });
+      const p = behind ? { ...rest, grade: '', copy: '', label: '' } : await get('pending_komp', null); if (!p || Date.now() - p.at > PENDING_MAX) return; // your own Komp browsing is left alone
       const el = document.createElement('div');
       el.style.cssText = 'position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:2147483647;background:#1b2540;color:#fff;font:600 14px/1.35 system-ui,-apple-system,sans-serif;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:250px;border:1px solid #3a4a78';
       el.innerHTML = '<div data-s></div><div style="display:flex;gap:6px;margin-top:8px"><button data-go style="flex:1;border:0;border-radius:8px;padding:9px 10px;background:#e3a800;color:#1b1400;font:700 14px system-ui">Read this page</button><button data-x aria-label="Close" style="border:0;border-radius:8px;padding:9px 11px;background:#2c3a63;color:#fff;font:700 14px system-ui">\u00d7</button></div>';
@@ -475,20 +500,20 @@
         if (busy) return; busy = true; say('Searching Komp for ' + words + '\u2026');
         try {
           let box = null, opened = false;
-          for (let i = 0; i < 20 && !box; i++) { box = findBox(); if (!box && !opened && i > 3) { const o = findOpener(); if (o) { opened = true; o.click(); } } if (!box) await sleep(400); }
+          for (let i = 0; i < 50 && !box; i++) { box = findBox(); if (!box && !opened && i > 8) { const o = findOpener(); if (o) { opened = true; o.click(); } } if (!box) await sleep(160); }
           if (!box) { idle('Paste ' + p.copy + ' into Komp\'s search, then open your card.'); return; }
           if (!(await cardMode())) { idle('Switch Cert # to Card beside Komp\'s search, then tap Search again.'); last = p.copy; go.dataset.do = 'again'; go.textContent = 'Search again'; return; }
           box = findBox() || box; box.focus(); const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
           Object.getOwnPropertyDescriptor(proto, 'value').set.call(box, words);
-          box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
+          box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(200);
           if (box.form && box.form.requestSubmit) box.form.requestSubmit();
           else for (const type of ['keydown', 'keypress', 'keyup']) box.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
           last = words; if (onCard()) return;
           say('Looking for your card in the results\u2026');
-          for (let i = 0; i < 16; i++) { await sleep(400); if (onCard()) return; if (tiles().length) break;
+          for (let i = 0; i < 40; i++) { await sleep(160); if (onCard()) return; if (tiles().length) break;
             // Komp found nothing with the grade in it: try once with just the card
             if (words === p.copy && p.alt && p.alt !== p.copy && texts(/^(no (cards?|results?|matches|matching cards?)\b.{0,60}|nothing found.{0,60}|0 results)$/i).length) { busy = false; return search(p.alt); } }
-          await sleep(500); await pick();
+          await sleep(300); await pick();
         } finally { busy = false; }
       }
       /* ---------- which result is your card? Compares what each result says (name, number, year and set, language) with the card you had open ---------- */
@@ -551,7 +576,7 @@
           if (onCard()) return; const T = tiles(); if (!T.length) break; found = new Map();
           for (const t of T) { const j = judge(t, w); if (j && (!found.has(j.id) || found.get(j.id).sc < j.sc)) found.set(j.id, j); }
           const best = [...found.values()].sort((a, b) => b.sc - a.sc || b.sales - a.sales);
-          if (clear(best)) { const b = best[0]; chosen = b.label; mark(b, true); b.t.r.scrollIntoView({ block: 'center' }); say('Found ' + b.label + '. Opening it\u2026'); await sleep(500); b.t.e.click();
+          if (clear(best)) { const b = best[0]; chosen = b.label; mark(b, true); b.t.r.scrollIntoView({ block: 'center' }); say('Found ' + b.label + '. Opening it\u2026'); await sleep(150); b.t.e.click();
             for (let i = 0; i < 15 && !onCard(); i++) await sleep(200); if (!onCard()) { busy = false; idle('Found it: ' + b.label + ' (outlined). Tap it, then Read.'); } return; }
           if (best.length && best[0].sc >= 2 && (!near || best[0].sc > near.sc)) near = { sc: best[0].sc, y: box ? box.scrollTop : 0, step };
           if (near && step - near.step >= 3) break;
@@ -572,7 +597,9 @@
       const squash = v => String(v || '').replace(/\s+/g, ' ').trim(), body = () => document.body.innerText || '';
       const GR = '(?:PSA|BGS|CGC|TAG|SGC|ACE)\\s*\\d+(?:\\.5)?', ISG = new RegExp('^' + GR + '\\b.{0,20}$', 'i');
       // the box that shows the page's grade: the first grade written beside the word "Grade". Read off the page itself, since its plain text can run together or repeat further down
-      function gradeBox() {
+      let gbox = null;
+      function gradeBox() { if (!(gbox && gbox.isConnected && ISG.test(squash(gbox.textContent)) && seen(gbox))) gbox = findGradeBox(); return gbox; }
+      function findGradeBox() {
         const has = new RegExp(GR, 'i'), fits = e => ISG.test(squash(e.textContent));
         for (const lab of texts(/^grade:?$/i).filter(e => e.getBoundingClientRect().height > 0)) { let b = lab; for (let i = 0; i < 5 && b.parentElement && b.parentElement !== document.body && !has.test(b.textContent); i++) b = b.parentElement;
           const v = [...b.querySelectorAll('*')].find(e => fits(e) && ![...e.children].some(fits)); if (v) return v; }
@@ -587,9 +614,9 @@
       const stale = want => { const s = salesOn().sig; return s !== 'none' && Object.keys(seenSales).some(g => g !== want && seenSales[g] === s); };
       // waits until the page has a grade and its sales have stopped changing. want: only that grade will do
       async function settle(want, tries) {
-        let was = ''; for (let i = 0; i < tries && el.isConnected; i++) { await sleep(300); const g = gradeOn(), s = salesOn();
+        let was = ''; for (let i = 0; i < tries && el.isConnected; i++) { await sleep(150); const g = gradeOn(), s = salesOn();
           if (!g || !s.sig || (want && (g !== want || stale(want)))) { was = ''; continue; }
-          if (want && s.sig === 'none' && i < 10) continue; // it can say so for a moment while the sales load
+          if (want && s.sig === 'none' && i < 20) continue; // it can say so for a moment while the sales load
           if (was === g + s.sig) { seenSales[g] = s.sig; return s; } was = g + s.sig; }
         return null; }
       const tap = e => { const r = e.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
@@ -631,9 +658,26 @@
         note(); switching = true; byHand = false;
         try {
           if (!(await pickGrade(want))) return 'Couldn\'t find ' + want + ' in Komp\'s Grade menu. If you see it there, tap it and CCS will read it.';
-          const s = await settle(want, 40); await shutMenu();
+          const s = await settle(want, 80); await shutMenu();
           if (!s) return gradeOn() === want ? 'The ' + want + ' sales are slow to load. When they show, tap Read.' : 'Komp didn\'t switch to ' + want + '. Pick it under Grade and CCS will read it.';
           return s.sig === 'none' ? 'Komp has no recent ' + want + ' sales for this card.' : '';
+        } finally { switching = false; }
+      }
+      // the fast way to change grade, for going through all of them: open the menu, tap the row, and go on the moment that grade's own sales are up.
+      // The menu says how many sales to expect, so a half-loaded table isn't taken for the whole one
+      async function quick(want, count) {
+        const until = async (f, ms) => { const end = Date.now() + ms; for (;;) { const v = f(); if (v) return v; if (Date.now() > end || !el.isConnected) return null; await sleep(40); } };
+        const [co, no] = want.split(' '), ROW = new RegExp('^' + co + '\\s*' + no.replace('.', '\\.') + '(\\s*gem\\s*(mint|mt))?$', 'i');
+        note(); switching = true;
+        try {
+          if (!menuOpen()) { const b = gradeBox(); if (!b) return false; tap(b); }
+          const top = await until(() => texts(ALLG).find(seen), 1500), row = top && await until(() => texts(ROW).find(e => (top.compareDocumentPosition(e) & 4) && e.getBoundingClientRect().height > 0), 500);
+          if (!row) { await shutMenu(); return false; }
+          tap(row); let was = '', since = 0;
+          const s = await until(() => { if (gradeOn() !== want) { was = ''; return null; } const x = salesOn(); if (!x.n || stale(want)) { was = ''; return null; }
+            if (x.sig + x.n !== was) { was = x.sig + x.n; since = Date.now(); return null; } return x.n >= Math.min(count || 10, 10) || Date.now() - since > 900 ? x : null; }, 7000);
+          if (!s) { await shutMenu(); return false; }
+          seenSales[want] = s.sig; return true;
         } finally { switching = false; }
       }
       // every company and grade in the Grade menu that has sales, with how many. The menu itself says so, nothing is loaded for this
@@ -641,14 +685,15 @@
         const out = new Map(), LAB = new RegExp('^' + GR + '(?:\\s*gem\\s*(?:mint|mt))?$', 'i');
         switching = true;
         try {
-          if (!menuOpen()) { const b = gradeBox(); if (!b) return out; tap(b); for (let i = 0; i < 12 && !menuOpen(); i++) await sleep(150); } if (!menuOpen()) return out;
-          await sleep(200); let box = null;
-          for (let step = 0; step < 25; step++) {
+          if (!menuOpen()) { const b = gradeBox(); if (!b) return out; tap(b); for (let i = 0; i < 40 && !menuOpen(); i++) await sleep(50); } if (!menuOpen()) return out;
+          await sleep(60); let box = null;
+          for (let step = 0; step < 25; step++) { const had = out.size;
             for (const e of texts(LAB)) { const g = squash(e.textContent).toUpperCase().replace(/\s*GEM.*$/, '').replace(/^([A-Z]+)\s*/, '$1 ');
               let row = e, n = 0; for (let i = 0; i < 3 && row.parentElement && !n; i++) { row = row.parentElement; const rest = squash(row.textContent).slice(squash(e.textContent).length), m = rest.match(/^\s*[\u00b7\u2022(]?\s*([\d,.]+)(k?)\s*sales?\)?$/i); if (m) n = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1); else if (rest) break; }
               if (n) { out.set(g, n); if (!box) { box = row; while (box && !(box.scrollHeight > box.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement; if (box === document.body || box === document.documentElement) box = null; } } }
-            if (!box) break; const y = box.scrollTop; box.scrollTop = y + box.clientHeight * .8; await sleep(60); if (box.scrollTop <= y + 2) break; }
-          if (box) box.scrollTop = 0; await shutMenu();
+            if (!box || (step === 1 && out.size === had)) break; const y = box.scrollTop; // nothing new after scrolling: the whole list was there from the start
+            box.scrollTop = y + box.clientHeight * .8; await sleep(60); if (box.scrollTop <= y + 2) break; }
+          if (box) box.scrollTop = 0;
         } finally { switching = false; }
         return out;
       }
@@ -656,7 +701,7 @@
       let autoDone = false;
       async function autoRead() {
         if (!p.auto || autoDone) return; autoDone = true; const tried = p.hop; await set('pending_komp', { ...p, search: false, auto: false });
-        const s = await settle('', 40); if (!onCard() || !el.isConnected) return;
+        const s = await settle('', 100); if (!onCard() || !el.isConnected) return;
         if (!s) { say(salesOn().sig ? 'CCS can\'t see which grade this page is on. Tap Read to try again, or send a picture of this page.' : 'This page is slow to load. When the sales show, tap Read.'); return; }
         const off = p.grade && gradeOn() !== p.grade; if (!off && !p.all && s.sig === 'none') return;
         if (off && tried) { say('This page is ' + gradeOn() + ', not ' + p.grade + '. Tap Read to switch it.'); return; }
@@ -664,15 +709,16 @@
       }
       const mode = () => { place(); const c = onCard(); 
         if (c && last && landed && Date.now() - landed > 2500) { landed = 0; if (!switching && (!p.grade || gradeOn() === p.grade) && /No Recent Sales/i.test(document.body.innerText || '')) say('No sales on this one. Go back and tap another copy of your card.'); }
-        if (!c && last && !busy && ++ticks % 3 === 0) fade(); // Komp redraws its list as you scroll
-        if (c) { note(); if (byHand && !switching && !reading && gradeOn() === p.grade) { byHand = false; settle(p.grade, 40).then(s => { if (s && s.n) readPage(p.auto); }); } }
+        if (!c && last && !busy && ++ticks % 7 === 0) fade(); // Komp redraws its list as you scroll
+        if (c) { note(); if (byHand && !switching && !reading && gradeOn() === p.grade) { byHand = false; settle(p.grade, 80).then(s => { if (s && s.n) readPage(p.auto); }); } }
         if (switching) return; // the Grade menu may pass through another page
         if (c === was) return; was = c; unfade(); landed = c ? Date.now() : 0;
         const willRead = c && p.auto && !autoDone; if (c) autoRead();
         if (c) { say(willRead ? (chosen ? 'CCS picked ' + chosen + '. ' : '') + 'Reading it now\u2026' : chosen ? 'CCS picked ' + chosen + '. Right card? Tap Read.' : 'CCS: is this ' + (p.label || 'your slab') + '? Tap Read.'); chosen = ''; go.textContent = 'Read this page'; } else idle(last ? 'Searched for ' + last + '. Tap your card, then Read.' : 'Search Komp for ' + (p.copy || p.label) + '.'); };
-      mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 700);
+      if (behind) { say('CCS is reading the other grades here. This tab closes by itself.'); go.style.display = 'none'; setTimeout(readRest, 0); return; }
+      mode(); const watch = setInterval(() => { if (!el.isConnected) clearInterval(watch); else mode(); }, 300);
       if (p.search && !onCard()) { await set('pending_komp', { ...p, search: false }); search(p.copy); } // once, not again on a reload
-      const plain = v => String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2');
+      function plain(v) { return String(v || '').toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2'); }
       let sure = '';
       go.onclick = async () => {
         if (reading && more4) { more4 = false; say('Stopping after this one\u2026'); return; }
@@ -718,10 +764,21 @@
         const many = {}; got.forEach(u => { if (u) many[u] = (many[u] || 0) + 1; });
         return rows.map((r, i) => [r.innerText || r.textContent, many[got[i]] < 3 ? got[i] : '', src[i]]).filter(([, u, s]) => u || s); }
       // back to Card Scan: closing this tab returns you to the one that opened it
-      async function goBack() { if (typeof GM === 'undefined' || typeof GM.closeTab !== 'function') return; await sleep(900); try { await GM.closeTab(); } catch (e) { /* stay here, the box already says it's done */ } }
+      async function goBack() { if (typeof GM === 'undefined' || typeof GM.closeTab !== 'function') return; await sleep(400); try { await GM.closeTab(); } catch (e) { /* stay here, the box already says it's done */ } }
+      function grab() { let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end); if (from < 0) return '';
+        t = t.slice(from); const stop = t.indexOf('Japanese Listings'); return t.slice(0, stop > 0 ? Math.min(stop, 20000) : 20000); }
+      // behind Card Scan: every other grade on the list, the last 10 sales of each, saved as they come in
+      async function readRest() {
+        const key = p.key + '|kompRest', out = { grades: [], at: 0, done: false }, save = async done => { const all = await get('results', {}); out.at = Date.now(); out.done = done; all[key] = out; await set('results', all); await set('rev', Date.now()); };
+        const ready = await settle('', 200), no = (grab().match(/Card No\.?\s+#?\s*([A-Za-z0-9\/-]+)/) || [])[1] || '';
+        if (!ready || (p.num && plain(no) !== plain(p.num))) return save(true);
+        reading = true; let fails = 0; const t0 = Date.now();
+        for (const [i, [g, n]] of p.list.entries()) { if (!onCard() || !el.isConnected || fails > 1 || Date.now() - t0 > 240e3) break;
+          const ok = gradeOn() === g || await quick(g, n) || !(await toGrade(g)); if (!ok || gradeOn() !== g) { fails++; continue; } fails = 0;
+          out.grades.push({ grade: g, count: n, text: grab().slice(0, 8000), links: await saleLinks(), url: location.href }); if (i % 3 === 1) await save(false); }
+        await save(true);
+      }
       async function readPage(auto) {
-        const grab = () => { let t = document.body.innerText || ''; const end = t.lastIndexOf('Previous Sales'), from = end < 0 ? -1 : t.lastIndexOf('Card Name', end); if (from < 0) return '';
-          t = t.slice(from); const stop = t.indexOf('Japanese Listings'); return t.slice(0, stop > 0 ? Math.min(stop, 20000) : 20000); };
         const count = t => (t.slice(t.lastIndexOf('Previous Sales')).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length;
         let t = grab(); if (!t) { say('Open the slab\'s sales page first (the one with Previous Sales), then tap Read.'); return; }
         if (reading || switching) return;
@@ -730,45 +787,47 @@
         reading = true;
         try {
           // which grades have sales on this card (not again if Komp reloaded the page for a grade: then it's just yours)
-          const list = p.all && p.grade && !p.hop ? await listGrades() : new Map(), others = [...list.keys()].filter(g => g !== p.grade); if (!onCard() || !el.isConnected) return;
+          const began = Date.now(), list = p.all && p.grade && !p.hop ? await listGrades() : new Map(), rest = [...list.keys()].filter(g => g !== p.grade), others = p.all === 'front' ? rest : []; // the rest are read behind Card Scan, unless you asked for them here
+          if (!onCard() || !el.isConnected) return;
           // another grade's sales are never read as yours: put the page on your grade first
           let bad = '', none = list.size > 0 && p.grade && !list.has(p.grade) && gradeOn() !== p.grade;
           if (none) bad = 'Komp has no ' + p.grade + ' sales for this card.';
           else if (p.grade && gradeOn() !== p.grade) {
             if (!gradeOn()) { say('CCS can\'t see which grade this page is on, so nothing was read. Please send a picture of this page.'); return; }
             if (p.auto && !p.hop) await set('pending_komp', { ...p, search: false, hop: 1 }); // if Komp loads a new page for that grade, this carries on there once
-            say('Switching Komp to ' + p.grade + '\u2026'); bad = await toGrade(p.grade); none = / has no recent /.test(bad);
+            say('Switching Komp to ' + p.grade + '\u2026'); bad = list.has(p.grade) && await quick(p.grade, list.get(p.grade)) ? '' : await toGrade(p.grade); none = / has no recent /.test(bad);
           } else if (p.grade && stale(p.grade)) bad = 'Komp is still showing the other grade\'s sales. When they change, tap Read.';
           await set('pending_komp', { ...p, search: false, auto: false }); // read once: not again on a reload
           if (!onCard() || !el.isConnected) return;
           if (bad && !none) { byHand = /tap it and|Pick it under/.test(bad); say(bad); return; }
-          if (none && !others.length) { say(bad); return; }
-          const main = { text: '', links: [], at: 0, via: 'helper', url: location.href, grade: p.grade || gradeOn(), count: list.get(p.grade) || 0, ...(p.all && others.length ? { grades: [] } : {}) };
+          if (!others.length) await shutMenu();
+          if (none && !rest.length) { say(bad); return; }
+          const main = { text: '', links: [], at: 0, via: 'helper', url: location.href, grade: p.grade || gradeOn(), count: list.get(p.grade) || 0, num: p.num, ...(others.length ? { grades: [] } : rest.length ? { more: rest.map(g => [g, list.get(g)]) } : {}) };
           const save = async () => { const all = await get('results', {}); for (const k of Object.keys(all)) if (Date.now() - (all[k].at || 0) > KEEP) delete all[k];
             main.at = Date.now(); all[p.key + '|komp'] = main; await set('results', all); await set('rev', Date.now()); };
           let n = 0, more = null;
           if (!none) {
             // the page starts with 10 sales: tap its own "Show 10 more" until there are 60 or no more (all on this one page)
             t = grab() || t; n = count(t); const MORE = /^show\s+(\d+\s+)?more$/i;
-            for (let i = 0; i < 6 && n < 60; i++) {
+            for (let i = 0; i < 6 && n < 60 && !others.length; i++) { // going through every grade: the last 10 of each is enough, and much faster
               more = texts(MORE)[0]; if (!more) break; say('Opening more ' + (p.grade || '') + ' sales\u2026 ' + n + ' so far'); more.click(); const was = n;
-              for (let k = 0; k < 12 && n <= was; k++) { await sleep(250); n = count(grab()); } if (n <= was) break; }
-            if (!onCard()) return; await sleep(200); if (p.grade && gradeOn() !== p.grade) { say('The grade changed while reading. Tap Read to try again.'); return; }
-            t = grab() || t; n = count(t); more = texts(MORE)[0]; main.text = t; main.links = await saleLinks();
+              for (let k = 0; k < 60 && n <= was; k++) { await sleep(50); n = count(grab()); } if (n <= was) break; }
+            if (!onCard()) return; if (!others.length) await sleep(200); if (p.grade && gradeOn() !== p.grade) { say('The grade changed while reading. Tap Read to try again.'); return; }
+            t = grab() || t; n = count(t); more = texts(MORE)[0]; main.text = t; main.links = await saleLinks(); main.rows = saleRows().map(e => e.innerText || e.textContent);
           } else main.none = true;
           await save();
-          // then the other companies and grades, one after the other on this same page: the newest 10 sales of each. Yours is already safe
+          // then the other companies and grades, one after the other on this same page: the last 10 sales of each. Yours is already safe
           let got = 0, fails = 0; const t0 = Date.now(), missed = [];
           if (others.length) { more4 = true; go.textContent = 'Stop, that\'s enough';
             for (const [i, g] of others.entries()) {
               if (!more4 || !el.isConnected || !onCard() || fails > 1 || Date.now() - t0 > 150e3) { missed.push(...others.slice(i)); break; }
               say((none ? 'No ' + p.grade + ' sales. ' : '') + 'Reading ' + g + '\u2026 (' + (i + 1) + ' of ' + others.length + ')');
-              const no = await toGrade(g); if (no || gradeOn() !== g) { missed.push(g); fails++; continue; } fails = 0;
+              const ok = await quick(g, list.get(g)) || !(await toGrade(g)); if (!ok || gradeOn() !== g) { missed.push(g); fails++; continue; } fails = 0;
               main.grades.push({ grade: g, count: list.get(g), text: grab().slice(0, 8000), links: await saleLinks(), url: location.href }); got++;
-              if (got % 4 === 0) await save(); }
-            more4 = false; main.missed = missed; await save(); }
-          say((none ? 'No ' + p.grade + ' sales on Komp. ' : n + ' ' + (p.grade ? p.grade + ' ' : '') + 'sale' + (n === 1 ? '' : 's') + (got ? '' : ' sent to CCS \u2713 ')) + (got ? (none ? got : ' and ' + got) + ' other grade' + (got === 1 ? '' : 's') + ' sent to CCS \u2713 ' : '') + (p.auto && (n || got) ? 'Taking you back\u2026 If it stays here, switch to the CCS tab.' : 'Go back to that tab.' + (more ? ' (The newest ones: Komp has more.)' : ''))); go.textContent = 'Read again';
-          if (p.auto && (n || got) && el.isConnected) await goBack();
+              if (got % 8 === 0) await save(); }
+            more4 = false; await shutMenu(); main.missed = missed; main.ms = Date.now() - began; await save(); }
+          say((none ? 'No ' + p.grade + ' sales on Komp. ' : n + ' ' + (p.grade ? p.grade + ' ' : '') + 'sale' + (n === 1 ? '' : 's') + (got ? '' : ' sent to CCS \u2713 ')) + (got ? (none ? got : ' and ' + got) + ' other grade' + (got === 1 ? '' : 's') + ' sent to CCS in ' + Math.round(main.ms / 1000) + 's \u2713 ' : '') + (p.auto && (n || got || rest.length) ? 'Taking you back\u2026 If it stays here, switch to the CCS tab.' : 'Go back to that tab.' + (more ? ' (The newest ones: Komp has more.)' : ''))); go.textContent = 'Read again';
+          if (p.auto && (n || got || rest.length) && el.isConnected) await goBack();
         } finally { reading = false; more4 = false; if (go.textContent.startsWith('Stop')) go.textContent = 'Read again'; }
       };
     })();

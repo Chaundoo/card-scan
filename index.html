@@ -581,6 +581,8 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
   .bigs .kv b{font-size:17px}
   table.t{font-size:13px}
 }
+.khead{margin:0 0 10px;font-size:15px}.khead b{font-size:18px;margin-right:6px}
+.kgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}.kgs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:inherit;font:inherit;cursor:pointer}.kgs span{font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -764,13 +766,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.25.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.26.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.25.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.26.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.25.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.26.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -2101,50 +2103,61 @@ const kompAuto=()=>ls.get('kompAuto',true),kompAll=()=>ls.get('kompAll',true);
 const gradeCode=n=>String(n).replace(/^PSA /,''),kompKey=k=>String(k).replace(/:psa[^:]*/,'')+':slabs';
 function kompShelf(k){const c=liveStore.get(kompKey(k))||liveLoad(kompKey(k));return c&&c.kompAll&&Date.now()-c.kompAll.at<LIVE_TTL?c.kompAll:null}
 function kompPick(cur){if(!psaG())return cur;const s=kompShelf(key()),d=s&&s.grades[wantGrade()];if(d&&!(cur.komp&&cur.komp.at>=d.at))cur.komp=d;return cur}
-function kompKeep(k,main,rest){const s=kompShelf(k),grades=Object.fromEntries(Object.entries(s?s.grades:{}).filter(([,d])=>Date.now()-d.at<LIVE_TTL));for(const d of [main,...rest])if(d.grade&&(d.sales.length||d.none))grades[d.grade]=d;
-  const v={kompAll:{at:main.at,grades}};liveStore.set(kompKey(k),v);liveSave(kompKey(k),v)}
-function kompTable(){const s=kompShelf(key());if(!s)return'';const co=['PSA','CGC','BGS','TAG','SGC','ACE'],L=Object.values(s.grades).filter(d=>d.sales.length);if(L.length<2)return'';
-  L.sort((a,b)=>co.indexOf(a.grade.split(' ')[0])-co.indexOf(b.grade.split(' ')[0])||parseFloat(b.grade.split(' ')[1])-parseFloat(a.grade.split(' ')[1]));
-  return `<div class="shead" style="margin-top:18px"><h3>All companies and grades</h3><span class="sub">tap one to see its sales</span></div><div class="sales"><table class="t" id="k-all"><tr><th>Grade</th><th>Komp value</th><th>Median</th><th>Last sale</th></tr>${L.map(d=>{const x=kompStats(d),z=d.sales.find(r=>!r.flag)||d.sales[0];return `<tr data-kg="${esc(gradeCode(d.grade))}" style="cursor:pointer${d.grade===wantGrade()?';outline:2px solid var(--gold,#e3a800);outline-offset:-2px':''}"><td style="white-space:nowrap"><button class="lnk" style="font-weight:800">${esc(d.grade)}</button><div class="sub">${(n=>n+' sale'+(n===1?'':'s'))(Math.max(d.count||0,d.sales.length))}</div></td><td>${d.value!=null?money(d.value):'–'}</td><td>${x?money(x.md):'–'}</td><td>${money(z.price)}<div class="sub">${esc(z.date.replace(/\/20(\d\d)$/,'/$1'))}</div></td></tr>`}).join('')}</table></div>`}
+function kompKeep(k,main,rest){const s=kompShelf(k),grades=Object.fromEntries(Object.entries(s?s.grades:{}).filter(([,d])=>Date.now()-d.at<LIVE_TTL));for(const d of main?[main,...rest]:rest)if(d.grade&&(d.sales.length||d.none)&&(main===d||!grades[d.grade]||grades[d.grade].sales.length<=d.sales.length||Date.now()-grades[d.grade].at>36e5))grades[d.grade]=d;
+  const v={kompAll:{at:Date.now(),grades}};liveStore.set(kompKey(k),v);liveSave(kompKey(k),v)}
+const kompOthers=()=>{const s=kompShelf(key()),co=['PSA','CGC','BGS','TAG','SGC','ACE'];return s?Object.values(s.grades).filter(d=>d.sales.length&&d.grade!==wantGrade()).sort((a,b)=>co.indexOf(a.grade.split(' ')[0])-co.indexOf(b.grade.split(' ')[0])||parseFloat(b.grade.split(' ')[1])-parseFloat(a.grade.split(' ')[1])):[]};
+const kompFresh=()=>kompOthers().filter(d=>Date.now()-d.at<36e5).length>1; // read within the hour: no need to go through them again
+let kompBg={k:'',state:''},kompOthersOpen=false;
+// the other grades stay folded away: picking one here, or in the Grade box, shows its sales at once
+function kompTable(){const L=kompOthers(),st=kompBg.k===kompKey(key())?kompBg.state:'';if(!L.length&&!st)return'';
+  return `<details class="searchset" id="k-all" ${kompOthersOpen?'open':''}><summary>Other grades <span class="sub">${L.length?'· '+L.length+' ready':''}${st==='reading'?' · reading in the background…':''}</span></summary><div class="kgs">${L.map(d=>{const x=kompStats(d);return `<button data-kg="${esc(gradeCode(d.grade))}"><b>${esc(d.grade)}</b><span>${x?money(x.md):d.value!=null?money(d.value):'–'}</span></button>`}).join('')}</div>${st==='failed'?'<p class="sub" style="margin:10px 0 6px">Safari didn\'t finish the other grades in the background.</p><button class="btn sm" data-kfront>Read them on Komp</button>':''}</details>`}
+function kompRest(m){const k=kompKey(m.key),here=()=>!!card&&k===kompKey(key());
+  if(m.payload){const at=m.payload.at,rest=(m.payload.grades||[]).map(({text,links,...x})=>({...parseKomp(text,links),...x,at,via:'helper'}));kompKeep(m.key,null,rest);kompLinks(m.key,rest);if(m.payload.done)kompBg={k,state:rest.length?'':'failed'}}
+  else kompBg={k,state:m.state==='failed'&&here()&&kompFresh()?'':m.state};
+  if(!here()||!psaG())return;const had=live.komp&&live.komp.at;kompPick(live);renderSource('komp');if((live.komp&&live.komp.at)!==had){renderTabs();renderMath()}}
+function kompLinks(k,rest){const a=ls.get('kompUrl',{});for(const d of rest)if(/^https:\/\/app\.komptcg\.com\/card-results/.test(d.url||''))a[k.replace(/:psa[^:]*/,':psa'+gradeCode(d.grade))+'|'+d.grade]=d.url;const q=Object.keys(a);for(const o of q.slice(0,Math.max(0,q.length-200)))delete a[o];ls.set('kompUrl',a)}
 // a link to one sale: Komp's own link when it came through, otherwise an eBay sold search narrowed to that exact price
-function saleLink(r){
+function saleLink(r,gr){
   if(/^https:\/\//.test(r.url||'')){const id=ebayId(r.url);if(!id)return {u:r.url,t:'Open this sale'};
     try{const u=new URL(r.url);u.searchParams.set('nordt','true');u.searchParams.set('orig_cvip','true');u.searchParams.set('ul_noapp','1');u.hash='ul_noapp';return {u:u.toString(),t:'Open this sale on eBay'}}catch{return {u:itemUrl(r.url),t:'Open this sale on eBay'}}}
   if(r.src!=='eBay'||Date.now()-new Date(r.date)>90*864e5)return null; // eBay only keeps about 90 days
-  const q=new URLSearchParams({_nkw:kompBase()+' '+((live.komp||{}).grade||wantGrade()),LH_Sold:'1',LH_Complete:'1',ccsView:'1'});
+  const q=new URLSearchParams({_nkw:kompBase()+' '+(gr||(live.komp||{}).grade||wantGrade()),LH_Sold:'1',LH_Complete:'1',ccsView:'1'});
   if(!/offer/.test(r.type)){q.set('_udlo',String(Math.floor(r.price)));q.set('_udhi',String(Math.ceil(r.price)))} // eBay shows the asking price on accepted offers
   return {u:'go.html?u='+encodeURIComponent('https://www.ebay.com/sch/i.html?'+q),t:'Find this sale on eBay',find:true}}
-function kompOpen(saved,look){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+(/^PSA/.test(wantGrade())?wantGrade():'PSA 10'); // the PSA copy's page has a Grade menu with the other companies in it
+function kompOpen(saved,look,front){const u=saved&&kompSaved()||'https://app.komptcg.com/scan',base=kompBase(),txt=base+' '+(/^PSA/.test(wantGrade())?wantGrade():'PSA 10'); // the PSA copy's page has a Grade menu with the other companies in it
   if(!saved)try{navigator.clipboard.writeText(txt).catch(()=>{})}catch{}
-  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,auto:!look&&kompAuto(),all:kompAll(),want:saved?null:kompWant(),label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:'komp',url:u,copy:txt,alt:base,search:!saved,auto:front||(!look&&kompAuto()),all:front?'front':kompAll()&&!look&&!kompFresh(),want:saved?null:kompWant(),label:card.name+' '+wantGrade(),grade:wantGrade(),num:kompNum()},location.origin);
   window.open('go.html?u='+encodeURIComponent(u),'_blank','noopener')}
 let kompShow={k:'',n:10}; // how many sales are listed
-function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.25.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
+function renderKomp(){const el=$('#src-komp'),d=live.komp,g=wantGrade(),sv=kompSaved(),old=helperOn()&&verLt(document.documentElement.dataset.ccsHelper||'0','1.26.0');yearWindow(); // starts loading the set's year now, so it's ready when Komp's results are compared
   if(!g){el.innerHTML='';return}
   const offG=d&&d.grade&&d.grade!==g,x=d&&kompStats(d);$('#g-pop').textContent=d&&!offG&&d.pop||'–';
   const sk=key()+(d?d.at:'');if(kompShow.k!==sk)kompShow={k:sk,n:10};
   let body='';
   if(d){const S=d.sales||[],bad=S.filter(r=>r.flag).length,tc=t=>/auction/.test(t)?'auction':/buy|fixed/.test(t)?'buy':'';
     body=(offG?`<p class="msg bad" style="margin:0 0 12px">This was read from a <b>${esc(d.grade)}</b> page, but you picked ${esc(g)}.</p>`:'')+
-     `<p class="note" style="margin:0 0 8px">From Komp: <b>${esc([d.name,d.set,d.no&&'#'+d.no,d.grade].filter(Boolean).join(' · '))}</b></p>`+vbox([['Komp value',d.value!=null?money(d.value):''],['Average of last '+(d.avgN||3)+' sales',d.avg!=null?money(d.avg):x?money(x.r3):''],
+     `<p class="note" style="margin:0 0 8px">From Komp: <b>${esc([d.name,d.set,d.no&&'#'+d.no,d.grade].filter(Boolean).join(' · '))}</b></p>`+
+     (x?`<p class="khead"><b>${esc(g)}</b> ${[d.value!=null?'Komp value '+money(d.value):'','median '+money(x.md)].filter(Boolean).join(' · ')}</p>`:'')+
+     (d.none?`<p class="msg bad">Komp has no ${esc(g)} sales for this card.</p>`:S.length?`<div class="shead"><h3>Previous sales</h3><span class="sub">${S.length} read</span></div><div class="sales"><table class="t"><tr><th>Source</th><th>Price</th><th>Type</th><th>Date</th><th>Link</th></tr>${S.slice(0,kompShow.n).map(r=>`<tr class="${r.flag?'dim':''}"><td>${esc(r.src||'Other')}</td><td><b>${money(r.price)}</b>${r.flag?`<div class="why">${esc(r.flag)}</div>`:''}</td><td><span class="ty ${tc(r.type)}">${esc(r.type)}</span></td><td class="sub" style="white-space:nowrap">${esc(r.date.replace(/\/20(\d\d)$/,'/$1'))}</td><td>${(l=>l?`<a class="golink" href="${esc(l.u)}" target="_blank" rel="noopener" aria-label="${l.t}" title="${l.t}">${l.find?'🔍':'↗'}</a>`:'–')(saleLink(r))}</td></tr>`).join('')}</table>${S.length>10?`<div class="more"><button data-kn="10" ${kompShow.n<=10?'style="visibility:hidden"':''}>Show less</button>${kompShow.n<S.length?`<button data-kn="${kompShow.n+10}">Show ${Math.min(10,S.length-kompShow.n)} more</button><button data-kn="999">Show all</button>`:'<span></span>'}</div>`:''}</div>`:'<p class="msg bad">No sales came through. Make sure the Previous Sales table is showing on Komp, then read again.</p>')+'<div style="height:14px"></div>'+
+     vbox([['Komp value',d.value!=null?money(d.value):''],['Average of last '+(d.avgN||3)+' sales',d.avg!=null?money(d.avg):x?money(x.r3):''],
        ['Median',x?money(x.md):'',x?x.span+' · '+x.n+' counted':''],['Range',x?money(x.lo)+' – '+money(x.hi):'',x?x.span:''],
        ['Trend',x&&x.trend!=null?(x.trend>=0?'▲ ':'▼ ')+Math.abs(Math.round(x.trend))+'%':'','last 5 sales vs the 5 before'],
        ['Cheapest listing',d.low?money(d.low.price):'',d.low?(d.low.ship!=null?'+ '+money(d.low.ship)+' shipping':'+ shipping'):''],['Japan buyback',d.buy!=null?money(d.buy):'',esc(d.buyDate||'')]])+
-     (d.none?`<p class="msg bad">Komp has no ${esc(g)} sales for this card.</p>`:S.length?`<div class="shead"><h3>Previous sales</h3><span class="sub">${S.length} read</span></div><div class="sales"><table class="t"><tr><th>Source</th><th>Price</th><th>Type</th><th>Date</th><th>Link</th></tr>${S.slice(0,kompShow.n).map(r=>`<tr class="${r.flag?'dim':''}"><td>${esc(r.src||'Other')}</td><td><b>${money(r.price)}</b>${r.flag?`<div class="why">${esc(r.flag)}</div>`:''}</td><td><span class="ty ${tc(r.type)}">${esc(r.type)}</span></td><td class="sub" style="white-space:nowrap">${esc(r.date.replace(/\/20(\d\d)$/,'/$1'))}</td><td>${(l=>l?`<a class="golink" href="${esc(l.u)}" target="_blank" rel="noopener" aria-label="${l.t}" title="${l.t}">${l.find?'🔍':'↗'}</a>`:'–')(saleLink(r))}</td></tr>`).join('')}</table>${S.length>10?`<div class="more"><button data-kn="10" ${kompShow.n<=10?'style="visibility:hidden"':''}>Show less</button>${kompShow.n<S.length?`<button data-kn="${kompShow.n+10}">Show ${Math.min(10,S.length-kompShow.n)} more</button><button data-kn="999">Show all</button>`:'<span></span>'}</div>`:''}</div>`:'<p class="msg bad">No sales came through. Make sure the Previous Sales table is showing on Komp, then read again.</p>')+
      `<p class="xi">These numbers come from the Komp page you opened. Median and range use the last 90 days of sales, or the newest 10 when a card rarely sells.${bad?' Pending, unverified and relisted sales are dimmed and not counted.':''}</p>`}
   const au=kompAuto(),lk=d&&(d.sales||[]).some(r=>{const l=saleLink(r);return l&&l.find});
   el.innerHTML=`<div class="readbar"><button class="btn primary big" data-kopen="${sv?'read':'search'}">${d?'↻ Read again':sv?'Read Komp':'Search Komp'}</button>${sv?'<button class="btn" data-kopen="look">View on Komp</button><button class="btn" data-kopen="search">Search again</button>':''}<span class="when">${d?'Read '+timeAgo(d.at):''}</span></div>
-   <p class="xi">${au?`<b>${d?'Read again':sv?'Read Komp':'Search Komp'}</b> opens this card on Komp, picks ${esc(g)} in its Grade menu, reads those sales${kompAll()?', then the newest 10 of every other company and grade,':' once'} and brings you back here. If the card doesn't match, it stops and tells you.`:`<b>${sv?'Read Komp':'Search Komp'}</b> opens this card on Komp. Tap <b>Read this page</b> there, then come back.`}${sv?' <b>View on Komp</b> just opens the page. <b>Search again</b> looks the card up fresh, for when the wrong one was picked.':''} Numbers stay on this phone for 24 hours.${lk?' In the Link column, ↗ opens the sale itself and 🔍 searches eBay for it by price.':''}</p>
-   ${old?'<p class="msg bad" style="margin:0 0 12px">Update the helper to 1.25.0 (Helper button at the top) to read every company and grade at once.</p>':''}
+   <p class="xi">${au?`<b>${d?'Read again':sv?'Read Komp':'Search Komp'}</b> opens this card on Komp, picks ${esc(g)} in its Grade menu, reads those sales and brings you back here.${kompAll()?' The last 10 sales of every other company and grade are then read in a tab behind this one.':''} If the card doesn't match, it stops and tells you.`:`<b>${sv?'Read Komp':'Search Komp'}</b> opens this card on Komp. Tap <b>Read this page</b> there, then come back.`}${sv?' <b>View on Komp</b> just opens the page. <b>Search again</b> looks the card up fresh, for when the wrong one was picked.':''} Numbers stay on this phone for 24 hours.${lk?' In the Link column, ↗ opens the sale itself and 🔍 searches eBay for it by price.':''}</p>
+   ${old?'<p class="msg bad" style="margin:0 0 12px">Update the helper to 1.26.0 (Helper button at the top) for faster reads and other grades read in the background.</p>':''}
    <div class="paste" hidden><textarea rows="4" placeholder="On the slab's Komp page: select all, copy, paste here"></textarea><div class="row" style="margin:6px 0 12px"><button class="btn sm dark" data-kparse>Use pasted text</button></div></div>${body}${kompTable()}
-   <details class="searchset"><summary>Search settings</summary><label class="field" style="margin-top:10px"><span>Card words for Komp (the grade is added for you)</span><input id="k-q" autocomplete="off" value="${esc(kompBase())}"></label><label class="row" style="margin-top:12px"><input type="checkbox" id="k-auto" ${au?'checked':''} style="width:20px;height:20px"> Read by itself and bring me back</label><label class="row" style="margin-top:12px"><input type="checkbox" id="k-allg" ${kompAll()?'checked':''} style="width:20px;height:20px"> Read every company and grade, not just the one I picked</label><button class="btn sm" data-kpaste style="margin-top:12px">Paste text from Komp</button></details>`;
+   <details class="searchset"><summary>Search settings</summary><label class="field" style="margin-top:10px"><span>Card words for Komp (the grade is added for you)</span><input id="k-q" autocomplete="off" value="${esc(kompBase())}"></label><label class="row" style="margin-top:12px"><input type="checkbox" id="k-auto" ${au?'checked':''} style="width:20px;height:20px"> Read by itself and bring me back</label><label class="row" style="margin-top:12px"><input type="checkbox" id="k-allg" ${kompAll()?'checked':''} style="width:20px;height:20px"> Pre-read the other grades in the background</label><button class="btn sm" data-kpaste style="margin-top:12px">Paste text from Komp</button></details>`;
   tidyInfo(el,'i-komp');
   $('#k-q').onchange=e=>{kompBaseSet(e.target.value.trim());renderKomp()};
   el.querySelectorAll('[data-kn]').forEach(b=>b.onclick=()=>{kompShow.n=+b.dataset.kn;renderKomp()});
   el.querySelectorAll('[data-kopen]').forEach(b=>b.onclick=()=>kompOpen(b.dataset.kopen!=='search',b.dataset.kopen==='look'));
   $('#k-auto').onchange=e=>{ls.set('kompAuto',e.target.checked);renderKomp()};
   $('#k-allg').onchange=e=>{ls.set('kompAll',e.target.checked);renderKomp()};
-  el.querySelectorAll('[data-kg]').forEach(b=>b.onclick=()=>{setGrade(b.dataset.kg);const h=$('#grade-row');if(h)h.scrollIntoView({block:'center'})});
+  {const o=$('#k-all');if(o)o.ontoggle=()=>{kompOthersOpen=o.open};const b=el.querySelector('[data-kfront]');if(b)b.onclick=()=>kompOpen(!!kompSaved(),false,true)}
+  el.querySelectorAll('[data-kg]').forEach(b=>b.onclick=()=>{kompOthersOpen=false;setGrade(b.dataset.kg);const h=$('#grade-row');if(h)h.scrollIntoView({block:'center'})});
   el.querySelector('[data-kpaste]').onclick=()=>{const p=el.querySelector('.paste');p.hidden=!p.hidden;if(!p.hidden){p.scrollIntoView({block:'center'});p.querySelector('textarea').focus()}};
   el.querySelector('[data-kparse]').onclick=()=>{const p=parseKomp(el.querySelector('textarea').value);if(!p.sales.length&&p.value==null){alert('Couldn\'t find sales in that text. Copy the whole slab page on Komp.');return}gotLive(key(),'komp',{...p,at:Date.now(),via:'paste'})}}
 let srcTab=null;
@@ -2272,10 +2285,11 @@ function mergeTcg(old,neu){
   return {...old,...neu,sales,listings:listings.slice(0,120),byCond};
 }
 function gotLive(k,s,payload){
-  if(s==='komp'&&payload.text!=null){const {text,links,grades,...r}=payload;payload={...parseKomp(text,links),...r};
+  if(s==='komp'&&payload.text!=null){const {text,links,grades,rows,...r}=payload;payload={...parseKomp(text,links),...r};
+    if(!payload.sales.length&&rows&&rows.length)payload.sales=parseKomp('Previous Sales\n'+rows.join('\n'),links).sales;
     if(payload.sales.length&&!payload.grade)payload.grade=parseKomp(text).grade;
     const rest=(grades||[]).map(({text,links,...x})=>({...parseKomp(text,links),...x,at:payload.at,via:'helper'}));if(payload.grade)kompKeep(k,payload,rest);
-    if(rest.length){const a=ls.get('kompUrl',{});for(const d of rest)if(/^https:\/\/app\.komptcg\.com\/card-results/.test(d.url||''))a[k.replace(/:psa[^:]*/,':psa'+gradeCode(d.grade))+'|'+d.grade]=d.url;const q=Object.keys(a);for(const o of q.slice(0,Math.max(0,q.length-200)))delete a[o];ls.set('kompUrl',a)}}
+    if(rest.length)kompLinks(k,rest)}
   if(s==='komp'&&k===key()&&/^https:\/\/app\.komptcg\.com\/card-results/.test(payload.url||'')&&(!wantGrade()||payload.grade===wantGrade())){const a=ls.get('kompUrl',{});a[k+'|'+wantGrade()]=payload.url;const q=Object.keys(a);if(q.length>200)delete a[q[0]];ls.set('kompUrl',a)}
   const cur=liveStore.get(k)||liveLoad(k)||{};if(cur[s]&&cur[s].at>=payload.at)return;ebDone(k,s,payload); // never let an older saved read replace a newer one
   const sealedK=String(k).startsWith('sealed:');
@@ -2285,6 +2299,7 @@ function gotLive(k,s,payload){
   if(s==='tcg'&&k===key()&&card&&card.lang==='ja'&&/[^\x00-\x7f]/.test(enName||card.name)&&payload.title){const t=payload.title.split(' - ')[0].replace(/\s*\([^)]*\)\s*$/,'').trim();if(t&&!/[^\x00-\x7f]/.test(t)){enName=t;$('#c-q').value=ebayQuery();renderLinks()}}
   if(s==='tcg'&&k===key()&&card&&(jpTwin||card.custom)&&payload.number&&!$('#c-num').value.trim()){$('#c-num').value=payload.number;const all=ls.get('cnum',{});all[(jpTwin?'jt':card.lang)+':'+card.id]=payload.number;ls.set('cnum',all);$('#c-q').value=ebayQuery();renderLinks()}if(k===key()){live=cur;if(!payload.bg)srcTab=s;renderSource(s);renderTabs();renderMath()}
 }
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.ccs==='kompRest'&&e.data.key)kompRest(e.data)});
 window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.ccs!=='result'||!d.payload)return;if(d.source==='tcg'&&fastWait&&fastWait.k===d.key)fastWait=null;gotLive(d.key,d.source,d.payload)});
 function fastFailed(k,why){fastWait=null;const blocked=/http(403|429)/.test(why);if(blocked)ls.set('fastOff',Date.now()+36e5);if(k!==key())return;renderSource('tcg');const el=$('#src-tcg');if(!el)return;
   const n=document.createElement('div');n.className='msg bad';n.style.marginTop='8px';
@@ -3001,7 +3016,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.25.0',HELPER_NEWS='Slabs: one tap reads every company and grade that has sales on Komp, and the grade you picked is read reliably';
+const HELPER_LATEST='1.26.0',HELPER_NEWS='Slabs: your grade first and fast, other grades are read quietly in the background';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
