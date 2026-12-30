@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.23.0
+// @version      1.24.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.23.0';
+  const VER = '1.24.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
