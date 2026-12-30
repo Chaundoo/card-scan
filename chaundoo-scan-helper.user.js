@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chaundoo Card Scan Helper
 // @namespace    https://chaundoo.github.io/card-scan/
-// @version      1.22.0
+// @version      1.23.0
 // @updateURL    https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @downloadURL  https://chaundoo.github.io/card-scan/chaundoo-scan-helper.user.js
 // @description  Reads TCGplayer / eBay sales and listings for the card you picked in Chaundoo Card Scan and shows them there. Nothing leaves your browser.
@@ -28,7 +28,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '1.22.0';
+  const VER = '1.23.0';
   // sold dates come in many shapes ("Sold Dec 12, 2026", "Sold 12 Dec 2026", "Sold December 12, 2026", "Sold Dec 12", "Sold 12/12/26",
   // "This listing sold on Sat, Dec 12 at 3:04 PM"); all become "Dec 12, 2026"
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -123,7 +123,7 @@
     const listings = (lr.ok ? lr.v : []).map(l => ({ price: +l.price || null, ship: +(l.shippingPrice != null ? l.shippingPrice : l.sellerShippingPrice) || 0, cond: (l.condition || 'Unopened').trim(), seller: l.sellerName || '', qty: +l.quantity || 1, title: l.customData && l.customData.title || '', direct: !!l.directProduct || !!l.directSeller })).filter(l => l.price);
     const market = pp.ok && Array.isArray(pp.v) && pp.v.length && pp.v[0].marketPrice != null ? +pp.v[0].marketPrice : null;
     const dv = det.ok && det.v ? (det.v.results ? det.v.results[0] : det.v) || {} : {};
-    return { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', sealed: true, market, recent: sales.length ? sales[0].price : null, sales, listings, listingTotal: linfo.total || listings.length, conds: [], fast: true, ms: Date.now() - t0 };
+    return { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', sealed: true, market, recent: sales.length ? sales[0].price : null, sales, listings, listingTotal: linfo.total || listings.length, conds: [], missed: !sr.ok || !lr.ok, fast: true, ms: Date.now() - t0 };
   }
   async function fastTcg(http, pid, ptype, sealed) {
     if (sealed) return fastSealed(http, pid);
@@ -162,7 +162,7 @@
     const dv = det.ok && det.v ? (det.v.results ? det.v.results[0] : det.v) || {} : {};
     const ca = dv.customAttributes || {};
     const info = { productId: String(pid), title: [dv.productName, dv.setName].filter(Boolean).join(' - '), setName: dv.setName || '', number: String(ca.number || dv.number || '').replace(/\s/g, '') };
-    return { ...info, market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, fast: true, ms: Date.now() - t0 };
+    return { ...info, market, recent: sales.length ? sales[0].price : null, sales, listings: listings.filter(l => l.price), conds, missed: conds.length < API_CONDS.length || listRes.some(r => !r.ok), fast: true, ms: Date.now() - t0 };
   }
 
   /* ---------- eBay results page -> rows. Used on the page itself and on a page fetched in the background ---------- */
@@ -279,7 +279,7 @@
         return;
       }
       if (d.ccs === 'pending') {
-        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, auto: !!d.auto, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, at: Date.now() });
+        await set('pending_' + d.source, { key: d.key, url: d.url, label: d.label, productId: d.productId, cond: d.cond, num: d.num || '', printing: d.printing || '', ptype: d.ptype || '', grade: d.grade || '', copy: String(d.copy || '').slice(0, 80), alt: String(d.alt || '').slice(0, 80), search: !!d.search, auto: !!d.auto, want: d.want && typeof d.want === 'object' ? d.want : null, first: !!d.first, sealed: !!d.sealed, back: !!d.back, chk: d.chk && typeof d.chk === 'object' ? d.chk : null, at: Date.now() });
       } else if (d.ccs === 'poll') {
         Object.keys(delivered).forEach(k => delete delivered[k]);
         lastRev = null; deliver(d.key);
@@ -679,6 +679,54 @@
     return true;
   }
 
+  /* ---------- back to Card Scan after a TCGplayer read (v1.23) ----------
+     Closing this tab returns you to the one that opened it. Only when you came here from Read, the page is surely your card and the whole
+     read worked. Anything off and it stays here and says why. seen: the number, title and set from the page and from TCGplayer's data. */
+  const normNo = n => String(n || '').toUpperCase().replace(/\s/g, '').split('/')[0].replace(/^([A-Z-]*)0*(\d)/, '$1$2');
+  const noMarks = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const squash = v => noMarks(v).replace(/\bdelta species\b|\bstar\b/g, ' ').replace(/[^a-z0-9]/g, '');
+  const setWords = v => noMarks(v).split(/[^a-z0-9]+/).filter(w => w.length > 1 && !/^(ex|pokemon|the|and|promos?|black|star|set|series|cards?)$/.test(w));
+  // '' when this is the card you picked, otherwise what doesn't fit
+  function notMine(p, seen, pid) {
+    const c = p.chk || {}, nos = seen.numbers.filter(Boolean), about = [seen.title, ...seen.sets].join(' '), own = [c.name, c.set, c.ver].join(' ');
+    if (p.productId && String(p.productId) !== pid) return 'this is a different product than CCS picked';
+    if (p.sealed) return p.productId ? '' : 'I couldn\'t confirm the product';
+    if (/jumbo|oversize|box topper/i.test(about)) return 'this looks like a jumbo card';
+    const off = p.num && nos.find(n => normNo(n) !== normNo(p.num)); if (off) return 'this is card #' + off + ', not #' + p.num;
+    if (p.productId) return ''; // CCS opened this exact page itself
+    if (!p.num || !nos.length) return 'there\'s no card number to check';
+    const name = squash(String(c.name || '').replace(/[(\[][^)\]]*[)\]]/g, ' ')); if (name && !squash(seen.title).includes(name)) return 'the name here doesn\'t match ' + c.name;
+    // same name and number in another product: reprints and decks that keep the old number
+    const odd = about.match(/celebrations|world championships?|prize pack|deck exclusive|league|trick or trade/i); if (odd && !own.toLowerCase().includes(odd[0].toLowerCase())) return 'this is the ' + odd[0] + ' version';
+    const ofs = nos.map(n => String(n).split('/')[1]).filter(Boolean), tot = (c.totals || []).map(Number).filter(Boolean), ofN = ofs.find(x => /^\d+$/.test(x));
+    if (ofN && tot.length) return tot.includes(+ofN) ? '' : 'this is from a set of ' + (+ofN) + ' cards';
+    if (!ofs.length && /^[A-Z]{2,}\d/.test(normNo(p.num))) return ''; // BW47, SWSH050: the number names its own set
+    const his = new Set(seen.sets.flatMap(setWords)); if (setWords(c.set).some(w => his.has(w))) return '';
+    if (!ofs.length && /promo/i.test(c.set || '') && /promo/i.test(about)) return '';
+    return 'I couldn\'t confirm the set';
+  }
+  // '' when the whole read worked
+  function readTrouble(p, out) {
+    if (!out.sales.length && !out.listings.length) return 'no sales or listings came through';
+    if (out.missed || (!out.sealed && !p.sealed && (out.conds || []).length < CONDS.length)) return 'part of the read didn\'t load';
+    if (p.ptype === 'reverse' && out.sales.length && !out.sales.some(s => /reverse/i.test(s.cond))) return 'no reverse holo sales came through';
+    return '';
+  }
+  async function goBack(out, seen, pid) {
+    const p = await get('pending_tcg', null); if (!p || !p.back || Date.now() - p.at > PENDING_MAX) return;
+    const other = notMine(p, seen, pid), why = other || readTrouble(p, out);
+    if (why) { status('Sent to CCS \u2713 Staying here because ' + why + '. ' + (other ? 'If it\'s right, go back to the CCS tab.' : 'Tap Read this page to try again, or go back to the CCS tab.')); return; }
+    await set('pending_tcg', { ...p, back: false }); // once per tap on Read: opening this card again yourself never closes your tab
+    const n = out.sales.length, done = 'Read ' + n + ' sale' + (n === 1 ? '' : 's') + ' \u2713 ';
+    const stay = () => status(done + 'Sent to CCS. Switch back to that tab.');
+    if (typeof GM === 'undefined' || !GM || typeof GM.closeTab !== 'function') { stay(); return; }
+    status(done + 'Taking you back to CCS\u2026 Tap \u00d7 to stay.');
+    await sleep(1200);
+    if (!box.isConnected) return; if (pidHere() !== pid) { stay(); return; }
+    try { await GM.closeTab(); } catch (e) { /* stay here, the box says what to do */ }
+    await sleep(1500); stay();
+  }
+
   /* ---------- TCGplayer reader ---------- */
   async function waitFor(sel, ms) { const t = Date.now(); while (Date.now() - t < ms) { const el = document.querySelector(sel); if (el) return el; await sleep(250); } return null; }
   async function readTcgPage() {
@@ -772,7 +820,8 @@
       if (sw.i < CONDS.length) { await set('sweep', sw); location.replace(condUrl(CONDS[sw.i][1])); return; }
       await set('sweep', null);
       const ok = await save({ ...sw.base, sales: sw.sales, listings: sw.listings, conds: sw.done });
-      if (ok) { const pr = new URL(location.href).searchParams.get('Printing'); status('Read all 5 conditions' + (pr ? ' of ' + pr : '') + ' (' + sw.sales.length + ' sales) ✓ Sent to Card Scan'); }
+      if (ok) { const pr = new URL(location.href).searchParams.get('Printing'); status('Read all 5 conditions' + (pr ? ' of ' + pr : '') + ' (' + sw.sales.length + ' sales) ✓ Sent to Card Scan');
+        await goBack({ sales: sw.sales, listings: sw.listings, conds: sw.done }, { numbers: [sw.base.number, out.number], title: sw.base.title || out.title, sets: [sw.base.setName, out.setName] }, pid); }
       return;
     }
     // you filtered the page to one condition yourself: send just that condition (Card Scan keeps the others)
@@ -792,7 +841,7 @@
       if (!out || (!out.sales.length && !out.listings.length)) { out = { ...(await readTcgPage()), sealed: true, conds: [] }; }
       out.title = txt(document.querySelector('h1')) || out.title;
       if (!out.sales.length && !out.listings.length && out.market == null) { status('Couldn\'t find prices yet. Wait for the page to load, then tap Read this page.'); return; }
-      if (await save(out)) status('Read ' + out.sales.length + ' sales and ' + out.listings.length + ' listings ✓ Sent to Card Scan');
+      if (await save(out)) { status('Read ' + out.sales.length + ' sales and ' + out.listings.length + ' listings ✓ Sent to Card Scan'); await goBack(out, { numbers: [], title: out.title, sets: [] }, pid); }
       return;
     }
     // fast way: every condition at once from TCGplayer's own data feeds, no page reloads (Card Scan sorts out the printing)
@@ -804,13 +853,15 @@
         // reverse holo picked but none came back: read page by page instead, where the page's own Printing filter does it
         const noRev = p && p.ptype === 'reverse' && !out.sales.some(s => /reverse/i.test(s.cond));
         if (!noRev && (out.sales.length || out.listings.length)) {
+          const seen = { numbers: [out.number], title: out.title, sets: [out.setName] };
           await waitFor('h1', 4000);
           const h1 = txt(document.querySelector('h1'));
           const nm = (document.body.innerText || '').match(/Card Number[^:]*:\s*([A-Za-z-]*\d+(?:\s*\/\s*[A-Za-z-]*\d+)?)/i);
           const hn = h1.match(/(?:^|\s-\s)([A-Za-z]{0,4}\d{1,3}\/[A-Za-z]{0,4}\d{1,3})(?:\s|$)/);
           out.number = nm ? nm[1].replace(/\s/g, '') : (hn ? hn[1] : out.number);
           out.title = h1 || out.title; out.setName = !h1.includes(' - ') ? out.setName : h1.split(' - ').slice(1).join(' - ').replace(/\s*\([^)]*\)\s*$/, '');
-          if (await save(out)) status('Read all 5 conditions in ' + (out.ms / 1000).toFixed(1) + 's (' + out.sales.length + ' sales) ✓ Sent to Card Scan');
+          if (await save(out)) { status('Read all 5 conditions in ' + (out.ms / 1000).toFixed(1) + 's (' + out.sales.length + ' sales) ✓ Sent to Card Scan');
+            await goBack(out, { numbers: [...seen.numbers, out.number], title: seen.title || out.title, sets: [...seen.sets, out.setName] }, pid); }
           return;
         }
       } catch (e) { /* fall through to the page-by-page read */ }

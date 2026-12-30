@@ -764,13 +764,13 @@ html.phone #v-log .logbar .btn{flex:1 1 auto}
       <ol class="steps">
         <li>Install the free <b>Userscripts</b> app from the App Store.</li>
         <li>Settings → Safari → Extensions → Userscripts → turn it on and set <b>All Websites</b> to Allow.</li>
-        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.22.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
+        <li>In Safari, open <a id="helper-link" class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a>, tap the <b>aA</b> / puzzle icon → Userscripts → <b>Install</b>.</li>
         <li>Use this site in a Safari tab, not as a home-screen app (extensions don't run in home-screen apps).</li>
       </ol>
       <h3 style="font-size:16px;margin-top:12px">Android</h3>
-      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.22.0">the helper script</a> and tap Install.</li></ol>
+      <ol class="steps"><li>Use <b>Firefox</b> and add the <b>Tampermonkey</b> add-on (Chrome on Android doesn't run extensions).</li><li>Open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a> and tap Install.</li></ol>
       <h3 style="font-size:16px;margin-top:12px">Computer</h3>
-      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.22.0">the helper script</a> and click Install.</li></ol>
+      <ol class="steps"><li>Add <b>Tampermonkey</b> to Chrome, Edge or Firefox, then open <a class="hlink" href="chaundoo-scan-helper.user.js?v=1.23.0">the helper script</a> and click Install.</li></ol>
       <p class="note">No helper? Every source box also has a <b>Paste</b> option: open the page, select all, copy, and paste it in. The numbers come out the same.</p>
       <p class="note">If eBay shows a "verify you're human" check, tap <b>Open eBay</b> and do it yourself in that tab; the helper never touches those, but reads the page once you're through.</p>
     </div>
@@ -1863,8 +1863,9 @@ async function addSpecials(c,twin){
    TCGdex doesn't link every card to its TCGplayer page (Dialga LV.X DP17, Rayquaza ex δ 97/101…), and then the
    site had to search. index/tcgp/ is a weekly copy of TCGplayer's English Pokémon list (scripts/build_specials.py),
    split by the first two letters of the name, so the phone loads only a few KB. Match = name + number (+ set total),
-   ties broken by set name. Must match tkey() in build_specials.py. */
-const tcgKey=n=>deacc(String(n||'').split(' - ')[0].replace(/[(\[][^)\]]*[)\]]/g,' ').replace(/δ|\bdelta\b|\blv\.?\s?x\b|[★☆]/gi,' ').replace(/\s+star\s*$/i,' ').toLowerCase()).replace(/[^a-z0-9]/g,'');
+   ties broken by set name. The first two letters must match tkey() in build_specials.py. A few TCGplayer names
+   miss a space around the dash ("Rayquaza EX -BW47"), so a space on either side is enough. */
+const tcgKey=n=>deacc(String(n||'').split(/ -|- /)[0].replace(/[(\[][^)\]]*[)\]]/g,' ').replace(/δ|\bdelta\b|\blv\.?\s?x\b|[★☆]/gi,' ').replace(/\s+star\s*$/i,' ').toLowerCase()).replace(/[^a-z0-9]/g,'');
 const TCGP={};let TCGP_G=null;
 const TCGP_SPECIAL=/league|championship|miscellaneous|deck exclusive|prize pack|alternate art|professor|trick or trade|countdown|player placement|best of/i;
 async function tcgFallback(c,twin){
@@ -2181,8 +2182,8 @@ function renderSource(s){
    ${body}`;
   tidyInfo(el,'i-'+s);
   if(s!=='tcg'&&d&&d.items){const n=document.createElement('p');n.className='note';n.id='look-'+s;el.appendChild(n);setTimeout(()=>checkLooks(s),50)}
-  el.querySelector('[data-read]').onclick=()=>readSource(s,url);
-  const tb=el.querySelector('.readbar [data-tab]');if(tb)tb.onclick=()=>readSource('tcg',links().tcg,true);
+  el.querySelector('[data-read]').onclick=()=>readSource(s,links()[s]); // looked up now: the card's own TCGplayer page may have been found after this was drawn
+  const tb=el.querySelector('.readbar [data-tab]');if(tb)tb.onclick=()=>readSource('tcg',links().tcg,true,true);
   const pg=el.querySelector('[data-tcgpage]');if(pg)pg.onclick=()=>readSource('tcg',links().tcg,true);
   el.querySelector('[data-paste]').onclick=()=>{const p=el.querySelector('.paste');p.hidden=!p.hidden};
   el.querySelector('[data-parse]').onclick=()=>{const t=el.querySelector('textarea').value;const r=s==='tcg'?parseTcgText(t):s==='ebaySold'?parseEbaySoldText(t):parseEbayListText(t);
@@ -2226,7 +2227,10 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ebopen]');if(b){const s=b.dataset.ebopen;b.closest('#v-sealed')?sRead(s,true):readSource(s,links()[s],true);return}
   if(e.target.closest('[data-ebretry]')){ls.set('ebOff',{n:0,until:0});if(card)renderSources();if(SEALED.prod)sRenderAll()}});
 const ebHint=()=>ebPaused()?'eBay turned away the last background read, so for now Read opens eBay in front. <button class="lnk" data-ebretry>Try the background again</button>':ebTab()?'Opens eBay in a tab behind this one, reads it, then closes it. You stay here.':'Reads in the background, you stay here.';
-function readSource(s,url,forceTab){
+// what the helper checks on TCGplayer before it comes back here by itself
+function tcgChk(p){const off=card.set&&card.set.cardCount||{},own=($('#c-num').value.trim().split('/')[1]||'').trim(),nm=[enName,card.name].find(x=>x&&!/[^\x00-\x7f]/.test(deacc(x).replace(/[δ★☆♀♂’]/g,'')))||'';
+  return {name:nm,set:jpTwin||card.custom?'':(card.set&&card.set.name)||'',totals:(jpTwin||card.custom?[own]:[own,off.official,off.total]).filter(x=>/^\d+$/.test(String(x||''))).map(Number),ver:(p.special&&p.special.label)||''}}
+function readSource(s,url,forceTab,pick){ // pick: you want to look around on TCGplayer yourself, so the helper reads but doesn't bring you back
   const p=prints[pIdx]||{};
   if(s!=='tcg'&&!forceTab&&ebOn()&&!ebPaused()){const k=key();if(!ebBusy(k,s))ebStart(k,s,url,()=>renderSource(s));return}
   if(s==='tcg'&&!forceTab&&fastOn()&&!fastPaused()&&!(jpTwin||card.custom)&&p.pid&&/^\d+$/.test(String(p.pid))){
@@ -2236,7 +2240,7 @@ function readSource(s,url,forceTab){
     setTimeout(()=>{if(fastWait&&fastWait.k===k&&Date.now()-fastWait.at>=19e3)fastFailed(k,'timeout')},20e3);
     return;
   }
-  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:s,url,label:card.name+(jpTwin?' (Japanese)':' '+card.localId)+(psaG()?' PSA '+psaG():''),productId:(jpTwin||card.custom)?null:(p.pid||null),pick:s==='tcg'&&!/\/product\//.test(url),printing:s==='tcg'?tcgPrinting():'',ptype:s==='tcg'&&tcgPrinting()?(prints[pIdx]||{}).type:'',first:((prints[pIdx]||{}).stamps||[]).some(x=>/1st/i.test(x)),cond,num:(($('#c-num').value.trim().split('/')[0])||(jaNoNum()?'':card.localId)||'')},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:key(),source:s,url,label:card.name+(jpTwin?' (Japanese)':' '+card.localId)+(psaG()?' PSA '+psaG():''),productId:(jpTwin||card.custom)?null:(p.pid||null),pick:s==='tcg'&&!/\/product\//.test(url),printing:s==='tcg'?tcgPrinting():'',ptype:s==='tcg'&&tcgPrinting()?(prints[pIdx]||{}).type:'',first:((prints[pIdx]||{}).stamps||[]).some(x=>/1st/i.test(x)),cond,num:(($('#c-num').value.trim().split('/')[0])||(jaNoNum()?'':card.localId)||''),back:s==='tcg'&&!pick,chk:s==='tcg'?tcgChk(p):null},location.origin);
   else if(!sessionStorage.getItem('ccs.nohelper')){sessionStorage.setItem('ccs.nohelper','1');setTimeout(()=>alert('Helper not installed, so the page will just open. Copy the page and use Paste, or set up the helper on the Helper tab.'),50)}
   window.open(/ebay\.com/.test(url)?'go.html?u='+encodeURIComponent(url):url,'_blank','noopener');
 }
@@ -2983,7 +2987,7 @@ $('#recent-clear').addEventListener('click',()=>{ls.set('recent',[]);LIVE_MEM={}
 // the helper can start a moment after the page (Safari loads extensions late): update the screen as soon as it shows up
 new MutationObserver(()=>{try{helperDot();if(!$('#v-help').hidden)renderHelper();if(card)renderTabs();if(SEALED.prod)sRenderAll()}catch{}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-ccs-helper']});
 // newest helper: bump this with the userscript's @version, and the red dot on the Helper button tells you to update
-const HELPER_LATEST='1.22.0',HELPER_NEWS='Komp\'s own link for each sale, and which site it sold on';
+const HELPER_LATEST='1.23.0',HELPER_NEWS='Comes back to CCS by itself after a clean TCGplayer read';
 const verLt=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
 const helperOld=()=>{const v=document.documentElement.dataset.ccsHelper;return !!v&&verLt(v,HELPER_LATEST)};
 function helperDot(){const v=document.documentElement.dataset.ccsHelper,d=$('#helper-dot');const old=helperOld();d.hidden=!!v&&!old;
@@ -3337,7 +3341,7 @@ function sRead(s,forceTab){const p=SEALED.prod;if(!p)return;const k=sKey(),L=sLi
     $$('#sp-src-tcg [data-sread],#sp-src-tcgList [data-sread]').forEach(b=>{b.disabled=true;b.textContent='Reading…'});
     window.postMessage({ccs:'fastTcg',key:k,productId:String(p.pid),ptype:'',url,sealed:true},location.origin);
     setTimeout(()=>{if(SEALED.wait&&SEALED.wait.k===k&&Date.now()-SEALED.wait.at>=19e3)sFastFailed(k,'timeout')},20e3);return}
-  if(helperOn())window.postMessage({ccs:'pending',key:k,source:s,url,label:p.name,productId:s==='tcg'?String(p.pid):null,pick:false,printing:'',ptype:'',first:false,cond:'',num:'',sealed:true},location.origin);
+  if(helperOn())window.postMessage({ccs:'pending',key:k,source:s,url,label:p.name,productId:s==='tcg'?String(p.pid):null,pick:false,printing:'',ptype:'',first:false,cond:'',num:'',sealed:true,back:s==='tcg'},location.origin);
   else if(!sessionStorage.getItem('ccs.nohelper')){sessionStorage.setItem('ccs.nohelper','1');setTimeout(()=>alert('Helper not installed, so the page will just open. Copy the page and use Paste, or set up the helper on the Helper tab.'),50)}
   window.open(/ebay\.com/.test(url)?'go.html?u='+encodeURIComponent(url):url,'_blank','noopener')}
 function sFastFailed(k,why){SEALED.wait=null;const blocked=/http(403|429)/.test(why);if(blocked)ls.set('fastOff',Date.now()+36e5);if(k!==sKey())return;sRenderSrc('tcg');sRenderSrc('tcgList');
