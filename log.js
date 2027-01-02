@@ -51,7 +51,7 @@ function priceAt(c,k){ var x = c && c.raw && c.raw[k]; var v = x && Number(x.pri
 
 /* ---------- what an entry is ---------- */
 var KINDS = {card:"Raw card", slab:"Slab", sealed:"Sealed"};
-var LANGN = {en:"English", ja:"Japanese", ko:"Korean", zh:"Chinese", it:"Italian", fr:"French", de:"German", es:"Spanish", pt:"Portuguese"};
+var LANGN = {en:"English", ja:"Japanese", ko:"Korean", zh:"Chinese", zt:"Traditional Chinese", it:"Italian", fr:"French", de:"German", es:"Spanish", pt:"Portuguese"};
 function normGrade(g){ var m = /^\s*(psa|bgs|beckett|cgc|sgc|tag)\b\s*(10|[1-9](?:\.5)?)?\s*$/i.exec(g||""); return m ? (/beckett/i.test(m[1])?"BGS":m[1].toUpperCase())+(m[2]?" "+m[2]:"") : ""; }
 // older entries are plain text, so read the type, grade and language out of the name
 var READS = {};
@@ -768,7 +768,7 @@ function rowById(id){ for(var i=0;i<LOG.shows.length;i++) for(var j=0;j<LOG.show
 /* one button per entry: open the exact card or product with its grade and language set, or find it if it's only typed text */
 function actBtn(r){ if(!window.CCSFIND) return "";
   if(!isLinked(r)) return '<button class="btn sm" data-find="'+esc(r.id)+'">Find it</button>';
-  if(((r.lang==="ko" || r.lang==="zh") && !(r.ref && r.ref.t==="s" && r.ref.l===r.lang)) || (r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l)) return "";  // Korean and Chinese prices are for sealed only, and the English ones would mislead
+  if(r.ref && r.ref.t==="s" && r.lang && r.lang!==r.ref.l) return "";  // sealed listed in another language: the English prices would mislead
   return '<button class="btn sm" data-price="'+esc(r.id)+'">Prices</button>'; }
 // a note on one item: tap to write, saves as you type
 function noteBtn(r){ return r.note ? '<button type="button" class="hnote-b" data-note="'+esc(r.id)+'" aria-label="Edit note">📝 '+esc(r.note)+'</button>' : '<button type="button" class="hnote-b add" data-note="'+esc(r.id)+'">＋ Add note</button>'; }
